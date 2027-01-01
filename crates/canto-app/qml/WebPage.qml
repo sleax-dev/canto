@@ -16,6 +16,7 @@ Item {
     signal message(string text) // console.log of the page
     signal windowRequested(url target)
     signal closeRequested()
+    signal lost() // the process behind the page died; only a new WebPage goes on
 
     function runJavaScript(code, done) { if (done) web.runJavaScript(code, done); else web.runJavaScript(code) }
     function loadHtml(html, base) { web.loadHtml(html, base) }
@@ -31,6 +32,7 @@ Item {
         onJavaScriptConsoleMessage: function(level, text) { page.message(text) }
         onNewWindowRequested: function(request) { page.windowRequested(request.requestedUrl) }
         onWindowCloseRequested: page.closeRequested()
+        onRenderProcessTerminated: page.lost()
         Component.onCompleted: {
             if (page.userAgent) kept.httpUserAgent = page.userAgent
             if (page.languages) kept.httpAcceptLanguage = page.languages

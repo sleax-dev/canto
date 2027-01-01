@@ -260,9 +260,24 @@ window.__cantoOver = function() {
         } catch (e) {}
     }
 
+    // When the page dies (memory ran out, a driver crashed) a new one goes on where the old one was
+    property var order: null // what started the music last
+    property real place: 0 // ms
+    property bool sounding: false
+    property bool gone: false
+    property bool reloading: false
+    function revive() {
+        gone = !!order
+        reloading = true
+        Qt.callLater(function() {
+            hiddenPlayer.reloading = false
+            if (hiddenPlayer.gone && hiddenPlayer.sounding && webLoader.item) webLoader.item.executeCommand({ action: "play" })
+        })
+    }
+
     Loader {
         id: webLoader
-        active: hiddenPlayer.appleSignedIn && hiddenPlayer.devToken.length > 20 && hiddenPlayer.userToken.length > 20
+        active: !hiddenPlayer.reloading && hiddenPlayer.appleSignedIn && hiddenPlayer.devToken.length > 20 && hiddenPlayer.userToken.length > 20
         sourceComponent: Item {
             width: 1
             height: 1
@@ -280,6 +295,7 @@ window.__cantoOver = function() {
                 id: audioWeb
                 anchors.fill: parent
                 storage: "canto-musickit-audio"
+                onLost: hiddenPlayer.revive()
                 userAgent: "Mozilla/5.0 (" + (Qt.platform.os === "windows" ? "Windows NT 10.0; Win64; x64" : "X11; Linux x86_64") + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
                 Component.onCompleted: {
@@ -401,6 +417,9 @@ window.__cantoOver = function() {
             }
 
             function executeCommand(cmd) {
+                if (hiddenPlayer.gone && cmd.action === "seek") { hiddenPlayer.place = cmd.seconds * 1000; return }
+                if (hiddenPlayer.gone && cmd.action === "play") cmd = Object.assign({}, hiddenPlayer.order, { at: hiddenPlayer.place / 1000 })
+                if (cmd.action === "playSong" || cmd.action === "playStation") { hiddenPlayer.order = cmd; hiddenPlayer.gone = false }
                 if (!mkReady) {
                     pendingCmd = cmd
                     return
@@ -453,10 +472,13 @@ window.__cantoOver = function() {
                                         }
                                         applyNext()
                                     }
-                                    if (st.ready && !st.loading) {
+                                    if (st.ready && !st.loading && !hiddenPlayer.gone) {
                                         var moved = hiddenPlayer.nowPlayingId !== (st.id || "")
                                         hiddenPlayer.nowPlayingId = st.id || ""
                                         if (st.item && moved && st.item.title) hiddenPlayer.radioItem(st.id, st.item.title, st.item.artist, st.item.art)
+                                        hiddenPlayer.place = st.pos || 0
+                                        hiddenPlayer.sounding = !!st.playing
+                                        if (st.adv && hiddenPlayer.nextSong) hiddenPlayer.order = { action: "playSong", id: String(hiddenPlayer.nextSong.id), song: hiddenPlayer.nextSong }
                                         if (st.adv) hiddenPlayer.advanced(st.adv)
                                         hiddenPlayer.playbackStateReported(!!st.playing, st.pos || 0, st.dur || 0, !!st.audible)
                                         if (st.ended) hiddenPlayer.trackEnded()

@@ -21,6 +21,8 @@ jobs:
           arch: win64_msvc2022_64
           modules: qtshadertools
           cache: true
+          # The last release of the downloader does not know this Qt yet
+          aqtsource: git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
       - uses: Swatinem/rust-cache@v2
       - name: WebView2 headers
         shell: bash
