@@ -74,6 +74,8 @@ QtObject {
     property bool reducedMotion: false
     // From the settings
     property real scrollSpeed: 1
+    // Room at the end of every page for the player when it floats there
+    property real bottomInset: 0
     property real lyricsScale: 1
 
     // What menus and dialogs blur, and the color they take: always that of what lies behind them. Main.qml sets the first three.

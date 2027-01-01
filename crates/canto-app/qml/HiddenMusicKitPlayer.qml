@@ -20,6 +20,42 @@ Item {
     property real volume: 0.85
 
     onVolumeChanged: if (webLoader.item) webLoader.item.applyVolume()
+    property var eq: ({ enabled: false, bands: [] })
+    onEqChanged: if (webLoader.item) webLoader.item.applyEq()
+
+    // The equalizer for Apple's stream: filters between the player and the speakers of the page.
+    // It only changes what is heard. Until it is switched on the first time nothing is touched.
+    readonly property string eqScript: '
+window.__cantoEq = function(next) {
+  if (next) window.__CANTO_EQ = next;
+  var eq = window.__CANTO_EQ, el = window.__CANTO_EL, g = window.__CANTO_GRAPH;
+  if (!eq || !el || (!eq.on && !g)) return;
+  if (!g) {
+    var ctx = new AudioContext();
+    g = window.__CANTO_GRAPH = { ctx: ctx, pre: ctx.createGain(), sources: new WeakMap(), bands: [] };
+    var last = g.pre;
+    [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].forEach(function(hz) {
+      var f = ctx.createBiquadFilter();
+      f.type = "peaking"; f.frequency.value = hz; f.Q.value = 1.41;
+      last.connect(f); last = f; g.bands.push(f);
+    });
+    last.connect(ctx.destination);
+    g.out = last;
+  }
+  if (!g.sources.has(el)) {
+    var s = g.ctx.createMediaElementSource(el);
+    s.connect(g.pre);
+    g.sources.set(el, s);
+  }
+  if (g.ctx.state !== "running") g.ctx.resume();
+  var top = 0, now = g.ctx.currentTime;
+  g.bands.forEach(function(f, i) {
+    var db = eq.on ? (eq.gains[i] || 0) : 0;
+    top = Math.max(top, db);
+    f.gain.setTargetAtTime(db, now, 0.03);
+  });
+  g.pre.gain.setTargetAtTime(Math.pow(10, -top / 20), now, 0.03); // room for the raised bands, so nothing clips
+};'
 
     signal playbackStateReported(bool playing, real posMs, real durMs)
     signal trackEnded()
@@ -44,6 +80,13 @@ Item {
             width: 1
             height: 1
             property bool mkReady: false
+            onMkReadyChanged: if (mkReady) { audioWeb.runJavaScript(hiddenPlayer.eqScript); applyEq() }
+            function applyEq() {
+                if (!mkReady) return
+                var gains = (hiddenPlayer.eq.bands || []).map(function(b) { return b.gainDb })
+                audioWeb.runJavaScript("window.__cantoEq(" + JSON.stringify({ on: !!hiddenPlayer.eq.enabled, gains: gains }) + ")")
+            }
+            function probe(js, done) { audioWeb.runJavaScript(js, done) }
             property var pendingCmd: null
 
             WebEngineView {
@@ -84,7 +127,7 @@ Item {
                         // MusicKit reports whole seconds; lyrics need the media element's own clock
                         "window.__CANTO_EL = null;" +
                         "(function() { var p = HTMLMediaElement.prototype, play = p.play;" +
-                        "  p.play = function() { window.__CANTO_EL = this; return play.apply(this, arguments); }; })();" +
+                        "  p.play = function() { window.__CANTO_EL = this; if (window.__cantoEq) window.__cantoEq(); return play.apply(this, arguments); }; })();" +
                         "window.__cantoSafeStop = async function(mk) {" +
                         "  try {" +
                         "    if (window.__CANTO_HAS_QUEUE && mk && (mk.isPlaying || mk.playbackState === 2 || mk.playbackState === 3)) {" +

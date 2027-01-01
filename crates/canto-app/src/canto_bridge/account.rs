@@ -84,6 +84,17 @@ impl qobject::CantoBackend {
         }
     }
 
+    /// Takes everything out that came from an account
+    pub(super) fn clear_apple_library(&self) {
+        let _ = self.rust().bg_tx.send(BgEvent::Library {
+            account: String::new(),
+            quiet: true,
+            tracks: Some(Vec::new()),
+            playlists: Some(Vec::new()),
+            favorites: Some(Vec::new()),
+        });
+    }
+
     pub fn sign_out_apple(mut self: Pin<&mut Self>) {
         let dev_keep = self.rust().apple_session.developer_token.clone();
         {
@@ -98,12 +109,7 @@ impl qobject::CantoBackend {
             let _ = db.forget_pages();
         }
         self.as_mut().rust_mut().fetched_at.clear();
-        let _ = self.rust().bg_tx.send(BgEvent::Library {
-            quiet: true,
-            tracks: Some(Vec::new()),
-            playlists: Some(Vec::new()),
-            favorites: Some(Vec::new()),
-        });
+        self.clear_apple_library();
         self.as_mut().rust_mut().apple_profile = Default::default();
         self.as_mut().save_profile(&QString::from(""), &QString::from(""));
         self.as_mut().set_recent_played_json(QString::from("[]"));

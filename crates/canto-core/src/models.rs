@@ -410,6 +410,8 @@ pub struct AppSettings {
     pub language: String,
     /// "system", "dark" or "light"
     pub appearance: String,
+    /// "top" or "bottom"
+    pub player_position: String,
     pub window_blur: bool,
     pub close_to_tray: bool,
     /// "slow", "normal" or "fast"
@@ -436,6 +438,7 @@ impl Default for AppSettings {
         Self {
             language: "system".into(),
             appearance: "system".into(),
+            player_position: "top".into(),
             window_blur: true,
             close_to_tray: true,
             scroll_speed: "normal".into(),

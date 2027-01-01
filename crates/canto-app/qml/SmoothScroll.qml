@@ -11,6 +11,15 @@ Item {
     property real target: 0
     property bool gliding: false
     signal wheeled()
+    property bool inPage: false
+    property real ownMargin: 0
+    Component.onCompleted: {
+        for (var p = flick ? flick.parent : null; p; p = p.parent) if (p.objectName === "pages") inPage = true
+        if (!inPage) return
+        ownMargin = flick.bottomMargin
+        flick.bottomMargin = Qt.binding(function() { return root.ownMargin + Theme.bottomInset })
+    }
+
     // A list whose data is refreshed starts again at the top; stay put as long as it shows the same thing
     property bool keepPlace: true
     property var place: null // what the list shows; a new value means a new list

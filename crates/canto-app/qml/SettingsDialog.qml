@@ -91,22 +91,23 @@ Item {
             Words { anchors { left: parent.left; bottom: parent.bottom; margins: 20 } text: "Canto " + Qt.application.version + " beta"; font.pixelSize: 11; color: Theme.textTertiary }
         }
 
-        IconButton { z: 2; anchors { top: parent.top; right: parent.right; margins: 14 } width: 28; height: 28; icon: "close"; label: qsTr("Close"); iconSize: 12; iconColor: Theme.textSecondary; onClicked: dlg.closeRequested() }
+        // Title and close button stay put; only what is below them scrolls
+        Words { id: heading; anchors { left: side.right; leftMargin: 26; top: parent.top; topMargin: 20 } text: dlg.section === "account" ? qsTr("Account") : dlg.sections.find(function(s) { return s.id === dlg.section }).label; font.family: Theme.fontDisplay; font.pixelSize: 22; font.weight: Font.Bold }
+        IconButton { anchors { top: parent.top; right: parent.right; margins: 16 } width: 28; height: 28; icon: "close"; label: qsTr("Close"); iconSize: 12; iconColor: Theme.textSecondary; onClicked: dlg.closeRequested() }
 
         // ---- right: the chosen section
         SmoothFlickable {
             id: page
-            anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
-            contentHeight: body.implicitHeight + 48
+            anchors { left: side.right; right: parent.right; top: parent.top; topMargin: 64; bottom: parent.bottom }
+            contentHeight: body.implicitHeight + 28
             Connections { target: dlg; function onSectionChanged() { page.contentY = 0; fadeIn.restart() } }
             NumberAnimation { id: fadeIn; target: body; property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
 
             ColumnLayout {
                 id: body
-                x: 26; y: 24
+                x: 26; y: 2
                 width: page.width - 52
                 spacing: 16
-                Words { text: dlg.section === "account" ? qsTr("Account") : dlg.sections.find(function(s) { return s.id === dlg.section }).label; font.family: Theme.fontDisplay; font.pixelSize: 22; font.weight: Font.Bold }
 
                 // ======== account
                 ColumnLayout {
@@ -186,6 +187,7 @@ Item {
                     Group {
                         Line { title: qsTr("Language"); Segments { options: [["system", qsTr("System")], ["en", "English"], ["tr", "Türkçe"]]; value: dlg.settings.language || "system"; onPicked: function(v) { dlg.set("language", v) } } }
                         Line { title: qsTr("Appearance"); Segments { options: [["system", qsTr("System")], ["dark", qsTr("Dark")], ["light", qsTr("Light")]]; value: dlg.settings.appearance || "system"; onPicked: function(v) { dlg.set("appearance", v) } } }
+                        Line { title: qsTr("Player position"); Segments { options: [["top", qsTr("Top")], ["bottom", qsTr("Bottom")]]; value: dlg.settings.playerPosition || "top"; onPicked: function(v) { dlg.set("playerPosition", v) } } }
                         Line { title: qsTr("Window blur"); note: qsTr("Lets the desktop show softly through the window. KDE Plasma only."); visible: dlg.backend && dlg.backend.windowBlur; Toggle { checked: dlg.settings.windowBlur !== false; onToggled: dlg.set("windowBlur", !checked) } }
                         Line { title: qsTr("Reduce motion"); note: qsTr("Fewer animations and a still lyrics background."); Toggle { checked: !!dlg.backend && dlg.backend.reducedMotion; onToggled: dlg.backend.toggleReducedMotion() } }
                         Line { title: qsTr("Scrolling speed"); Segments { options: [["slow", qsTr("Slow")], ["normal", qsTr("Normal")], ["fast", qsTr("Fast")]]; value: dlg.settings.scrollSpeed || "normal"; onPicked: function(v) { dlg.set("scrollSpeed", v) } } }
@@ -217,15 +219,12 @@ Item {
                     Group {
                         Line {
                             title: qsTr("Equalizer")
-                            note: qsTr("For local files and previews. Apple's streams are protected and cannot be changed.")
-                            ComboBox {
-                                id: presets
+                            note: qsTr("For everything you play. Raised bands lower the rest a little, so nothing distorts.")
+                            Picker {
                                 enabled: !!dlg.eq.enabled
-                                model: ["Flat", "Acoustic", "Bass Booster", "Electronic", "Hip-Hop", "Late Night", "Pop", "Rock", "Vocal Booster"]
-                                currentIndex: Math.max(0, model.indexOf(dlg.eq.preset || "Flat"))
-                                onActivated: dlg.backend.applyEqPreset(currentText)
-                                background: Rectangle { implicitWidth: 140; implicitHeight: 30; radius: 8; color: Theme.bgSurface2 }
-                                font.family: Theme.fontFamily; font.pixelSize: 13
+                                options: ["Flat", "Acoustic", "Bass Booster", "Electronic", "Hip-Hop", "Late Night", "Pop", "Rock", "Vocal Booster"]
+                                value: dlg.eq.preset || "Flat"
+                                onPicked: function(v) { dlg.backend.applyEqPreset(v) }
                             }
                             Toggle { checked: !!dlg.eq.enabled; onToggled: dlg.backend.setEqEnabled(!checked) }
                         }
@@ -426,6 +425,43 @@ Item {
                     Behavior on color { ColorAnimation { duration: 140 } }
                     Words { id: segText; anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 12; font.weight: parent.on ? Font.DemiBold : Font.Normal; color: parent.on ? Theme.controlKnob : Theme.textPrimary }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) seg.picked(modelData[0]) }
+                }
+            }
+        }
+    }
+    // A list to choose from, looking like every other menu of the app
+    component Picker: Rectangle {
+        id: pick
+        property var options: []
+        property string value: ""
+        signal picked(string value)
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        implicitWidth: 148; implicitHeight: 30
+        radius: 8
+        color: pickArea.containsMouse && enabled ? Theme.popupHover : Theme.bgSurface2
+        opacity: enabled ? 1 : 0.5
+        Words { anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter } text: pick.value }
+        SfIcon { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } width: 11; height: 11; name: "chevron-down"; strokeWidth: 2.4; color: Theme.textSecondary; rotation: list.opened ? 180 : 0; Behavior on rotation { NumberAnimation { duration: 160 } } }
+        MouseArea { id: pickArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: list.opened ? list.close() : list.open() }
+        Popup {
+            id: list
+            y: pick.height + 4
+            width: pick.width + 24; x: -24
+            padding: 5
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+            enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 } }
+            exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 90 } }
+            background: Rectangle { radius: 10; color: Theme.popupBg; border.width: 1; border.color: Theme.hairlineStrong }
+            contentItem: Column {
+                Repeater {
+                    model: pick.options
+                    Rectangle {
+                        width: list.availableWidth; height: 28; radius: 6
+                        color: choice.containsMouse ? Theme.popupHover : "transparent"
+                        Words { anchors { left: parent.left; leftMargin: 9; verticalCenter: parent.verticalCenter } text: modelData; font.weight: modelData === pick.value ? Font.DemiBold : Font.Normal }
+                        Rectangle { visible: modelData === pick.value; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } width: 6; height: 6; radius: 3; color: Theme.controlTint }
+                        MouseArea { id: choice; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { list.close(); pick.picked(modelData) } }
+                    }
                 }
             }
         }

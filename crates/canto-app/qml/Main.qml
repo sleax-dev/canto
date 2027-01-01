@@ -51,6 +51,7 @@ ApplicationWindow {
 
     Binding { target: Theme; property: "dark"; value: win.appSettings.appearance === "dark" || (win.appSettings.appearance !== "light" && Qt.styleHints.colorScheme !== Qt.Light) }
     Binding { target: Theme; property: "windowBlur"; value: backend.windowBlur && win.appSettings.windowBlur !== false }
+    Binding { target: Theme; property: "bottomInset"; value: win.playerBelow ? 78 : 0 }
     Binding { target: Theme; property: "reducedMotion"; value: backend.reducedMotion }
     Binding { target: Theme; property: "scrollSpeed"; value: ({ slow: 0.65, fast: 1.5 })[win.appSettings.scrollSpeed] || 1 }
     Binding { target: Theme; property: "lyricsScale"; value: ({ small: 0.82, large: 1.22 })[win.appSettings.lyricsSize] || 1 }
@@ -249,6 +250,7 @@ ApplicationWindow {
         else if (item.kind === "playlist") openPlaylistContextMenu(item.data, gx, gy)
     }
     property bool settingsOpen: false
+    readonly property bool playerBelow: win.appSettings.playerPosition === "bottom"
     property bool drmOpen: backend.appleSignedIn && !backend.drmReady
     property bool getInfoOpen: false
     property var getInfoTrack: ({})
@@ -568,6 +570,7 @@ ApplicationWindow {
         userToken: backend.appleUserToken
         commandJson: backend.appleCommandJson
         volume: backend.volume
+        eq: win.eqState
         onPlaybackStateReported: function(playing, posMs, durMs) {
             backend.reportApplePlaybackState(playing, posMs, durMs)
         }
@@ -616,7 +619,8 @@ ApplicationWindow {
 
         Item {
             id: contentHost
-            anchors.top: topBar.bottom
+            objectName: "pages"
+            anchors.top: windowBar.bottom
             anchors.bottom: parent.bottom
             anchors.left: sidebar.right
             anchors.right: parent.right
@@ -839,12 +843,34 @@ ApplicationWindow {
         }
 
         // Docked top transport bar (54px)
+        // The strip with the window buttons. The docked player covers it; on its own it is slim.
+        Item {
+            id: windowBar
+            z: 34
+            anchors { top: parent.top; left: sidebar.right; right: parent.right }
+            height: win.playerBelow ? 38 : 54
+            Rectangle { anchors.fill: parent; visible: win.playerBelow; topRightRadius: win.windowCornerRadius; color: Theme.page ? Theme.page.bg : Theme.winCanvas; Behavior on color { ColorAnimation { duration: 260 } } }
+            MouseArea { anchors.fill: parent; enabled: win.playerBelow; onPressed: win.startSystemMove(); onDoubleClicked: win.toggleMaximize() }
+            Row {
+                visible: win.playerBelow
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                spacing: 2
+                Repeater {
+                    model: [["minimize", qsTr("Minimize")], [win.visibility === Window.Maximized ? "restore" : "maximize", qsTr("Maximize")], ["close", qsTr("Close")]]
+                    IconButton { implicitWidth: 34; implicitHeight: 28; radius: 6; icon: modelData[0]; label: modelData[1]; iconSize: 12; iconColor: Theme.textSecondary; onClicked: { if (index === 0) win.showMinimized(); else if (index === 1) win.toggleMaximize(); else win.close() } }
+                }
+            }
+        }
+
         TopPlayerBar {
             id: topBar
             z: 35
-            anchors.top: parent.top
-            anchors.left: sidebar.right
-            anchors.right: parent.right
+            floating: win.playerBelow
+            backdrop: contentHost
+            readonly property real room: contentHost.width
+            x: floating ? sidebar.width + Math.round((room - width) / 2) : sidebar.width
+            y: floating ? parent.height - height - 16 : 0
+            width: floating ? Math.min(880, room - 40) : parent.width - sidebar.width
             cornerRadius: win.windowCornerRadius
             currentTrack: win.currentTrack
             isPlaying: backend.isPlaying
@@ -966,7 +992,7 @@ ApplicationWindow {
             property string lastMode: "lyrics"
             Connections { target: win; function onSidePanelChanged() { if (win.sidePanel) sidePanelItem.lastMode = win.sidePanel } }
             z: 32
-            anchors { top: parent.top; topMargin: topBar.height; bottom: parent.bottom }
+            anchors { top: parent.top; topMargin: windowBar.height; bottom: parent.bottom }
             width: Math.min(340, Math.max(300, win.width * 0.25))
             x: win.sidePanel ? parent.width - width : parent.width
             visible: x < parent.width - 1
@@ -1179,7 +1205,7 @@ ApplicationWindow {
             id: statusToast
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottomMargin: 18
+            anchors.bottomMargin: 18 + Theme.bottomInset
             z: 70
             height: 30
             width: Math.min(toastTxt.implicitWidth + 24, shellRoot.width - 40)

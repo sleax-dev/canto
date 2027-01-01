@@ -5,6 +5,12 @@ use super::*;
 impl qobject::CantoBackend {
     pub fn poll_tick(mut self: Pin<&mut Self>) {
         self.as_mut().keep_position();
+        if !self.rust().checked_leftovers {
+            self.as_mut().rust_mut().checked_leftovers = true;
+            if self.rust().apple_session.music_user_token.is_empty() {
+                self.clear_apple_library();
+            }
+        }
         // Half a minute after the start, then once a day
         let (now, rust) = (unix_ms(), self.rust());
         let due = if rust.update_checked == 0 { rust.started + 30_000 } else { rust.update_checked + 86_400_000 };
@@ -300,7 +306,10 @@ impl qobject::CantoBackend {
                     self.as_mut().set_is_playing(true);
                 }
             }
-            BgEvent::Library { quiet, tracks, playlists, favorites } => {
+            BgEvent::Library { account, quiet, tracks, playlists, favorites } => {
+                if account != self.rust().apple_session.music_user_token {
+                    return;
+                }
                 let count = tracks.as_ref().map_or(0, Vec::len) + favorites.as_ref().map_or(0, Vec::len);
                 let complete = tracks.is_some() && playlists.is_some() && favorites.is_some();
                 {

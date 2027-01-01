@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- The equalizer now works for Apple Music songs too, not only for local files
+- New option: the player as a floating bar at the bottom (Settings > General)
+- The title and close button of the settings no longer cover what scrolls below them
+- Signing out while the library is syncing no longer brings the old library back
+
 ## 0.1.0
 
 The first public beta of Canto.

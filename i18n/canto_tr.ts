@@ -905,6 +905,18 @@
             <translation>Parçalar</translation>
         </message>
         <message>
+            <source>Minimize</source>
+            <translation>Küçült</translation>
+        </message>
+        <message>
+            <source>Maximize</source>
+            <translation>Büyüt</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Kapat</translation>
+        </message>
+        <message>
             <source>Full Player</source>
             <translation>Tam Ekran Oynatıcı</translation>
         </message>
@@ -1244,6 +1256,18 @@
             <translation>Açık</translation>
         </message>
         <message>
+            <source>Player position</source>
+            <translation>Oynatıcının yeri</translation>
+        </message>
+        <message>
+            <source>Top</source>
+            <translation>Üstte</translation>
+        </message>
+        <message>
+            <source>Bottom</source>
+            <translation>Altta</translation>
+        </message>
+        <message>
             <source>Window blur</source>
             <translation>Pencere bulanıklığı</translation>
         </message>
@@ -1340,8 +1364,8 @@
             <translation>Ekolayzer</translation>
         </message>
         <message>
-            <source>For local files and previews. Apple's streams are protected and cannot be changed.</source>
-            <translation>Yerel dosyalar ve önizlemeler için. Apple'ın yayını korumalıdır, değiştirilemez.</translation>
+            <source>For everything you play. Raised bands lower the rest a little, so nothing distorts.</source>
+            <translation>Çaldığın her şey için. Yükselttiğin bantlar kalanı biraz kısar, böylece ses bozulmaz.</translation>
         </message>
         <message>
             <source>Shows what you are listening to on your profile.</source>

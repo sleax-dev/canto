@@ -405,6 +405,8 @@ enum BgEvent {
     },
     /// None: could not be read, keep what is stored
     Library {
+        /// User token it was read with. A result for an account that has signed out since is dropped.
+        account: String,
         quiet: bool,
         tracks: Option<Vec<Track>>,
         playlists: Option<Vec<Playlist>>,
@@ -542,7 +544,7 @@ async fn load_library(
             (None, None)
         }
     };
-    let _ = tx.send(BgEvent::Library { quiet, tracks: songs.ok(), playlists, favorites });
+    let _ = tx.send(BgEvent::Library { account: ut.to_string(), quiet, tracks: songs.ok(), playlists, favorites });
 }
 
 fn presence(
@@ -670,6 +672,7 @@ pub struct CantoBackendRust {
     /// Continue here once the player runs (after a restart)
     resume_at: Option<i64>,
     saved_at_ms: u64,
+    checked_leftovers: bool,
     started: u64,
     web_pages: serde_json::Map<String, serde_json::Value>,
     radio_active: bool,
@@ -906,6 +909,7 @@ impl Default for CantoBackendRust {
             join_start: None,
             resume_at: None,
             saved_at_ms: 0,
+            checked_leftovers: false,
             started: unix_ms(),
             web_pages: serde_json::Map::new(),
             radio_active: false,

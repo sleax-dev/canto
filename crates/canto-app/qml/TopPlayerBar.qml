@@ -18,6 +18,8 @@ Item {
     property bool queueOpen: false
     property bool lyricsOpen: false
     property bool isMaximized: false
+    // As a capsule over the bottom of the page instead of docked to the top
+    property bool floating: false
     readonly property bool hasTrack: !!currentTrack.title
     readonly property bool previewing: audioBadge.indexOf("Preview") === 0
 
@@ -41,21 +43,41 @@ Item {
 
     height: 54
 
+    ShaderEffect {
+        x: -28; y: -20
+        width: parent.width + 56; height: parent.height + 52
+        visible: topBar.floating && GraphicsInfo.api !== GraphicsInfo.Software
+        property real u_radius: 27
+        property real u_sigma: 9
+        property real u_opacity: Theme.menuShadow
+        property size u_boxSize: Qt.size(topBar.width, topBar.height)
+        property size u_totalSize: Qt.size(width, height)
+        fragmentShader: "qrc:/canto/shaders/soft_shadow.frag.qsb"
+    }
+    Loader {
+        anchors.fill: parent
+        active: topBar.floating
+        sourceComponent: BlurPanel { backdropSource: topBar.backdrop; radius: 27; tintColor: Theme.alpha(Theme.surfaceTint, 0.90); borderColor: Theme.hairlineStrong }
+    }
+    property Item backdrop: null
+
     Rectangle {
+        visible: !topBar.floating
         anchors.fill: parent
         color: Theme.winTopBar
         Behavior on color { ColorAnimation { duration: 260 } }
         topRightRadius: topBar.cornerRadius
     }
     Rectangle {
+        visible: !topBar.floating
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 1
         color: Theme.hairline
     }
     MouseArea {
         anchors.fill: parent
-        onPressed: topBar.windowDragRequested()
-        onDoubleClicked: topBar.windowMaximizeRequested()
+        onPressed: if (!topBar.floating) topBar.windowDragRequested()
+        onDoubleClicked: if (!topBar.floating) topBar.windowMaximizeRequested()
     }
 
     Row {
@@ -108,11 +130,11 @@ Item {
         Item { width: 8; height: 1 }
         ToggleButton { icon: "lyrics"; label: qsTr("Lyrics"); on: topBar.lyricsOpen; onClicked: topBar.toggleLyrics() }
         ToggleButton { icon: "queue"; label: qsTr("Up Next"); on: topBar.queueOpen; onClicked: topBar.toggleQueue() }
-        Item { width: topBar.width < 900 ? 4 : 14; height: 1 }
+        Item { width: topBar.floating ? 6 : topBar.width < 900 ? 4 : 14; height: 1 }
 
-        CaptionButton { icon: "minimize"; label: qsTr("Minimize"); onClicked: topBar.windowMinimizeRequested() }
-        CaptionButton { icon: topBar.isMaximized ? "restore" : "maximize"; label: qsTr("Maximize"); onClicked: topBar.windowMaximizeRequested() }
-        CaptionButton { icon: "close"; label: qsTr("Close"); danger: true; onClicked: topBar.windowCloseRequested() }
+        CaptionButton { visible: !topBar.floating; icon: "minimize"; label: qsTr("Minimize"); onClicked: topBar.windowMinimizeRequested() }
+        CaptionButton { visible: !topBar.floating; icon: topBar.isMaximized ? "restore" : "maximize"; label: qsTr("Maximize"); onClicked: topBar.windowMaximizeRequested() }
+        CaptionButton { visible: !topBar.floating; icon: "close"; label: qsTr("Close"); danger: true; onClicked: topBar.windowCloseRequested() }
     }
 
     function nudgeVolume(ev) {
@@ -129,9 +151,9 @@ Item {
         // Centred in the bar when it fits there, otherwise pushed by whichever side is wider
         x: Math.max(roomLeft, Math.min(roomRight - width, (topBar.width - width) / 2))
         radius: 6
-        color: Theme.lcdBg
+        color: topBar.floating ? "transparent" : Theme.lcdBg
         border.width: 1
-        border.color: Theme.lcdBorder
+        border.color: topBar.floating ? "transparent" : Theme.lcdBorder
 
         HoverHandler { id: hover }
 
