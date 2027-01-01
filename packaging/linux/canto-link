@@ -1,0 +1,42 @@
+#!/bin/sh
+# Sends Apple Music links to Canto and every other link to the browser that was the default before.
+#   canto-link --install     become the http/https handler (remembers the current browser)
+#   canto-link --uninstall   give the links back to that browser
+#   canto-link URL           what the desktop calls
+set -eu
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/canto/browser"
+self=canto-link.desktop
+
+# Start a desktop entry by its id; not every desktop ships gtk-launch
+launch() {
+    id=$1
+    shift
+    if command -v gtk-launch >/dev/null 2>&1; then exec gtk-launch "$id" "$@"; fi
+    IFS=:
+    for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        if [ -f "$dir/applications/$id" ]; then exec gio launch "$dir/applications/$id" "$@"; fi
+    done
+    echo "$id not found" >&2
+    exit 1
+}
+
+case "${1:-}" in
+--install)
+    current=$(xdg-mime query default x-scheme-handler/https)
+    if [ "$current" != "$self" ]; then
+        [ -n "$current" ] || { echo "No default browser found" >&2; exit 1; }
+        mkdir -p "$(dirname "$conf")"
+        printf '%s\n' "$current" > "$conf"
+    fi
+    xdg-mime default "$self" x-scheme-handler/http x-scheme-handler/https
+    exit ;;
+--uninstall)
+    xdg-mime default "$(cat "$conf")" x-scheme-handler/http x-scheme-handler/https
+    exit ;;
+esac
+
+# Only pages Canto can show; account settings, music videos and the like stay in the browser
+if printf '%s\n' "${1:-}" | grep -qE '^https?://((geo|embed|beta)\.)?music\.apple\.com/([a-z]{2}/)?(album|playlist|artist|song|station|curator|room|multi-room|new|radio|search)([/?#]|$)'; then
+    launch canto.desktop "$1"
+fi
+launch "$(cat "$conf")" "$@"

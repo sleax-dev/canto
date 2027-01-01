@@ -1,0 +1,51 @@
+import QtQuick
+
+// Razor-sharp GPU SDF rounded-corner artwork component (fixes Qt Quick's rectangular `clip: true`!)
+Item {
+    id: rImg
+    property url source: ""
+    property real radius: 10
+    property real radiusTop: radius
+    property real radiusBottom: radius
+    property bool asynchronous: true
+    readonly property int status: img.status
+    // Apple serves any size, so ask for what is shown: a full cover costs 1.4 MB of memory.
+    // Only ever grows, or a resize would reload the picture.
+    property int pixels: 0
+    readonly property int wanted: {
+        var px = Math.max(width, height) * Screen.devicePixelRatio
+        return px <= 0 ? 0 : px <= 120 ? 120 : px <= 300 ? 300 : px <= 450 ? 450 : px <= 640 ? 600 : 1000
+    }
+    onWantedChanged: if (wanted > pixels) pixels = wanted
+    Component.onCompleted: pixels = wanted
+
+    readonly property bool useShader: GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Unknown
+
+    Image {
+        id: img
+        anchors.fill: parent
+        source: rImg.pixels ? String(rImg.source).replace("/600x600bb.", "/" + rImg.pixels + "x" + rImg.pixels + "bb.") : ""
+        sourceSize: rImg.pixels ? Qt.size(rImg.pixels, rImg.pixels) : undefined
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: rImg.asynchronous
+        smooth: true
+    }
+
+    ShaderEffectSource {
+        id: imgSrc
+        visible: false
+        live: rImg.visible && rImg.useShader
+        sourceItem: img
+        hideSource: rImg.useShader
+    }
+
+    ShaderEffect {
+        anchors.fill: parent
+        visible: rImg.useShader && img.status === Image.Ready
+        property variant source: imgSrc
+        property real u_radiusTop: rImg.radiusTop
+        property real u_radiusBottom: rImg.radiusBottom
+        property size u_size: Qt.size(Math.max(4, rImg.width), Math.max(4, rImg.height))
+        fragmentShader: "qrc:/canto/shaders/rounded_image.frag.qsb"
+    }
+}

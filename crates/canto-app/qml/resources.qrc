@@ -1,0 +1,19 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/canto/shaders">
+        <file alias="ambient_mesh.frag.qsb">shaders/ambient_mesh.frag.qsb</file>
+        <file alias="soft_shadow.frag.qsb">shaders/soft_shadow.frag.qsb</file>
+        <file alias="word_fill.frag.qsb">shaders/word_fill.frag.qsb</file>
+        <file alias="rounded_image.frag.qsb">shaders/rounded_image.frag.qsb</file>
+    </qresource>
+    <qresource prefix="/canto/fonts">
+        <file alias="InterVariable.ttf">../../../assets/fonts/InterVariable.ttf</file>
+    </qresource>
+    <qresource prefix="/canto/icons">
+        <file alias="tray.svg">../../../packaging/linux/canto-tray.svg</file>
+    </qresource>
+    <qresource prefix="/canto/i18n">
+        <file alias="canto_en.qm">i18n/canto_en.qm</file>
+        <file alias="canto_tr.qm">i18n/canto_tr.qm</file>
+    </qresource>
+</RCC>

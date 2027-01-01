@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package
+    needs: test
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install what Canto needs
+        run: >
+          pacman -Syu --noconfirm --needed base-devel git rust qt6-declarative qt6-webengine qt6-shadertools qt6-tools
+          qt6-svg qt6-wayland kwindowsystem alsa-lib pipewire pipewire-alsa libpulse mesa xorg-server-xvfb wget patchelf strace zsync minisign
+      - uses: actions/checkout@v4
+      - name: The tag, the crate, the package and the changelog agree
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -qx "version = \"$version\"" Cargo.toml
+          grep -qx "pkgver=$version" packaging/linux/PKGBUILD
+          grep -q "^## $version" CHANGELOG.md
+      - name: Build and install the Arch package
+        run: |
+          useradd -m builder
+          chown -R builder .
+          su builder -c "cd packaging/linux && makepkg --noconfirm --nodeps"
+          pacman -U --noconfirm packaging/linux/*.pkg.tar.zst
+      - name: Build the AppImage
+        run: |
+          packaging/linux/appimage.sh
+          cp packaging/linux/*.pkg.tar.zst packaging/linux/canto.svg dist/
+      - name: Sign
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+        run: |
+          cd dist
+          umask 077
+          printf '%s\n' "$MINISIGN_KEY" > /tmp/key
+          minisign -S -W -s /tmp/key -m Canto-x86_64.AppImage -t "Canto $GITHUB_REF_NAME"
+          rm /tmp/key
+          minisign -V -p ../packaging/canto.pub -m Canto-x86_64.AppImage
+          sha256sum Canto-x86_64.AppImage > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  run:
+    name: Starts on ${{ matrix.image }}
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "fedora:latest", "opensuse/tumbleweed:latest", "archlinux:latest"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - name: Start it without a screen
+        run: |
+          chmod +x dist/Canto-x86_64.AppImage
+          docker run --rm -v "$PWD/dist:/dist" -e APPIMAGE_EXTRACT_AND_RUN=1 -e QT_QPA_PLATFORM=offscreen -e QT_QUICK_BACKEND=software \
+            "${{ matrix.image }}" /dist/Canto-x86_64.AppImage --self-test
+
+  publish:
+    name: Publish
+    needs: run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## $version" 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Canto $version" --notes-file notes.md --verify-tag

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Format, lint, test
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install what Canto needs
+        run: >
+          pacman -Syu --noconfirm --needed base-devel git rust qt6-declarative qt6-webengine qt6-shadertools qt6-tools
+          qt6-svg kwindowsystem alsa-lib desktop-file-utils shellcheck
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Scripts and desktop files
+        run: |
+          shellcheck install.sh packaging/linux/canto-link packaging/linux/appimage.sh
+          desktop-file-validate packaging/linux/*.desktop
+      - name: Every text is translated
+        run: |
+          export PATH="/usr/lib/qt6/bin:$PATH"
+          lupdate crates/canto-app/qml -ts i18n/canto_tr.ts -source-language en -target-language tr -locations none -no-obsolete
+          ! grep -n 'type="unfinished"' i18n/canto_tr.ts

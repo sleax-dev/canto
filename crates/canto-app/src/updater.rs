@@ -1,0 +1,181 @@
+//! Finds new releases on GitHub. The AppImage replaces itself with a signed download; other
+//! installations belong to a package manager and are only told about the new version.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+
+pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
+const FEED: &str = "https://api.github.com/repos/sleax-dev/canto/releases/latest";
+const ASSET: &str = "Canto-x86_64.AppImage";
+/// The private half signs releases in CI; a file it did not sign is never started
+const PUBLIC_KEY: &str = include_str!("../../../packaging/canto.pub");
+
+#[derive(Debug, Clone, Deserialize)]
+struct Release {
+    tag_name: String,
+    html_url: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Update {
+    pub version: String,
+    pub notes: String,
+    pub page: String,
+    pub can_install: bool,
+    #[serde(skip)]
+    file: String,
+    #[serde(skip)]
+    signature: String,
+}
+
+fn numbers(version: &str) -> Option<[u32; 3]> {
+    let mut parts = version.trim_start_matches('v').split('.').map(|p| p.parse().ok());
+    let out = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(out)
+}
+
+fn is_newer(other: &str, than: &str) -> bool {
+    matches!((numbers(other), numbers(than)), (Some(a), Some(b)) if a > b)
+}
+
+/// The AppImage, when it may be replaced
+fn own_file() -> Option<PathBuf> {
+    let file = PathBuf::from(std::env::var_os("APPIMAGE")?);
+    let probe = file.with_extension("part");
+    std::fs::File::create(&probe).ok()?;
+    let _ = std::fs::remove_file(probe);
+    Some(file)
+}
+
+fn client() -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder().user_agent(concat!("canto/", env!("CARGO_PKG_VERSION"))).build()?)
+}
+
+/// Some when there is something newer
+pub async fn check() -> Result<Option<Update>> {
+    // Lets a build be tried against another feed; what it offers still has to be signed
+    let feed = std::env::var("CANTO_UPDATE_FEED").unwrap_or_else(|_| FEED.into());
+    let release: Release = client()?.get(feed).send().await?.error_for_status()?.json().await?;
+    if !is_newer(&release.tag_name, CURRENT) {
+        return Ok(None);
+    }
+    let link = |name: &str| {
+        release.assets.iter().find(|a| a.name == name).map(|a| a.browser_download_url.clone()).unwrap_or_default()
+    };
+    let (file, signature) = (link(ASSET), link(&format!("{ASSET}.minisig")));
+    Ok(Some(Update {
+        version: release.tag_name.trim_start_matches('v').to_string(),
+        notes: release.body,
+        page: release.html_url,
+        can_install: !file.is_empty() && !signature.is_empty() && own_file().is_some(),
+        file,
+        signature,
+    }))
+}
+
+/// Download, check the signature, then swap the files in one step. Canto keeps running from the
+/// old one until it is restarted. `progress` gets whole percents.
+pub async fn install(update: &Update, progress: impl Fn(u8)) -> Result<()> {
+    let target = own_file().context("this copy cannot replace itself")?;
+    let http = client()?;
+    let signature = http.get(&update.signature).send().await?.error_for_status()?.text().await?;
+    let mut answer = http.get(&update.file).send().await?.error_for_status()?;
+    let total = answer.content_length().unwrap_or(0).max(1);
+    let (mut data, mut shown) = (Vec::with_capacity(total as usize), 0);
+    while let Some(piece) = answer.chunk().await? {
+        data.extend_from_slice(&piece);
+        let now = (data.len() as u64 * 100 / total).min(100) as u8;
+        if now != shown {
+            shown = now;
+            progress(now);
+        }
+    }
+    verify(&data, &signature, PUBLIC_KEY)?;
+    tokio::task::spawn_blocking(move || replace(&target, &data)).await?
+}
+
+fn verify(data: &[u8], signature: &str, key: &str) -> Result<()> {
+    let key = minisign_verify::PublicKey::decode(key).map_err(|e| anyhow::anyhow!("public key: {e}"))?;
+    let signature = minisign_verify::Signature::decode(signature).map_err(|e| anyhow::anyhow!("signature: {e}"))?;
+    if let Err(e) = key.verify(data, &signature, false) {
+        bail!("the download is not signed by Canto: {e}");
+    }
+    Ok(())
+}
+
+fn replace(target: &Path, data: &[u8]) -> Result<()> {
+    ensure!(data.starts_with(b"\x7fELF"), "the download is not a program");
+    let part = target.with_extension("part");
+    std::fs::write(&part, data)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755))?;
+    }
+    std::fs::rename(&part, target).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })?;
+    Ok(())
+}
+
+/// The part of the changelog about this version, without its heading
+pub fn release_notes() -> String {
+    notes_for(include_str!("../../../CHANGELOG.md"), CURRENT)
+}
+
+fn notes_for(changelog: &str, version: &str) -> String {
+    let mut lines = changelog.lines().skip_while(|l| !l.starts_with(&format!("## {version}")));
+    lines.next();
+    lines.take_while(|l| !l.starts_with("## ")).collect::<Vec<_>>().join("\n").trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions_by_number() {
+        assert!(is_newer("v0.10.0", "0.9.9"));
+        assert!(!is_newer("v0.1.0", "0.1.0"));
+        assert!(!is_newer("v0.0.9", "0.1.0"));
+        assert!(!is_newer("nightly", "0.1.0"));
+    }
+
+    #[test]
+    fn rejects_what_we_did_not_sign() {
+        assert!(verify(b"anything", "untrusted comment: x\nRUQ=\ntrusted comment: y\nAA==", PUBLIC_KEY).is_err());
+    }
+
+    #[test]
+    fn swaps_in_one_step_and_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("canto-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Canto.AppImage");
+        std::fs::write(&file, b"old").unwrap();
+        assert!(replace(&file, b"<html>").is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"old");
+        replace(&file, b"\x7fELFnew").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"\x7fELFnew");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn this_version_has_notes() {
+        assert!(!release_notes().is_empty(), "write the changelog for {CURRENT}");
+        assert_eq!(notes_for("# C\n## 2.0.0\nnew\n\n## 1.0.0 - x\nold\n", "1.0.0"), "old");
+    }
+}

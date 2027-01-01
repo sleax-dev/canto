@@ -1,0 +1,385 @@
+import QtQuick
+import QtQuick.Layouts
+
+// Docked sidebar: the Windows app's structure (search box, collapsible groups, accent bar) with the
+// Mac app's blue icons
+Item {
+    id: sidebar
+    property real cornerRadius: 0
+    property string activeRoute: "home"
+    property bool canGoBack: false
+    property var playlists: []
+    property var smartPlaylists: []
+    property var pins: []
+    property bool appleSignedIn: false
+    property var profile: ({})
+    property int localCount: 0
+    property bool creatingPlaylist: false
+    property bool libraryExpanded: true
+    property bool pinsExpanded: true
+    property bool playlistsExpanded: true
+
+    signal navigate(string route)
+    signal goBackRequested()
+    signal searchSubmitted(string query)
+    signal openAppleSignIn()
+    signal openFolderPicker()
+    signal toggleTheme()
+    signal createPlaylistRequested(string name)
+    signal openSmartPlaylist(string smartId)
+    signal openPinnedItem(var pin)
+    signal removePinRequested(string pinId)
+    signal actionsRequested(real gx, real gy)
+    signal createMenuRequested(real gx, real gy)
+    signal windowDragRequested()
+    signal windowMaximizeRequested()
+    signal playlistMenuRequested(string kind, string id, string name, real gx, real gy)
+
+    // Escape inside one of our fields: returns true when it consumed the key
+    function cancelInput() {
+        if (newPlField.activeFocus || creatingPlaylist) {
+            creatingPlaylist = false
+            newPlField.text = ""
+            newPlField.focus = false
+            return true
+        }
+        if (searchField.activeFocus) {
+            if (searchField.text.length > 0) { searchField.text = ""; navigate("search") }
+            searchField.focus = false
+            return true
+        }
+        return false
+    }
+    function focusSearch() {
+        searchField.forceActiveFocus()
+        searchField.selectAll()
+    }
+    function setSearch(text) {
+        searchField.text = text
+        searchField.focus = false
+    }
+    function startNewPlaylist() {
+        playlistsExpanded = true
+        creatingPlaylist = true
+        newPlField.forceActiveFocus()
+    }
+
+    width: 244
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.winSidebar
+        Behavior on color { ColorAnimation { duration: 260 } }
+        topLeftRadius: sidebar.cornerRadius
+        bottomLeftRadius: sidebar.cornerRadius
+    }
+    Rectangle {
+        anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+        width: 1
+        color: Theme.hairline
+    }
+
+    ColumnLayout {
+        anchors { fill: parent; topMargin: 10; bottomMargin: 8; leftMargin: 12; rightMargin: 12 }
+        spacing: 10
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.preferredHeight: 34
+            spacing: 6
+            IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: "back"; label: qsTr("Back"); iconSize: 16; enabled: sidebar.canGoBack; onClicked: sidebar.goBackRequested() }
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                MouseArea { anchors.fill: parent; onPressed: sidebar.windowDragRequested(); onDoubleClicked: sidebar.windowMaximizeRequested() }
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    SfIcon { anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; name: "music"; color: Theme.textPrimary }
+                    Text { id: brand; anchors.verticalCenter: parent.verticalCenter; text: "Canto"; font.family: Theme.fontDisplay; font.pixelSize: 15; font.weight: Font.Bold; color: Theme.textPrimary }
+                    Text { anchors { top: brand.top; topMargin: -1 } leftPadding: -3; text: "BETA"; font.family: Theme.fontFamily; font.pixelSize: 8; font.weight: Font.Bold; font.letterSpacing: 0.4; color: Theme.textSecondary }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: nextGen.implicitWidth + 10; height: 15; radius: 4
+                        gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: Theme.dark ? "#FFFFFF" : "#1D1D1F" } GradientStop { position: 1; color: Theme.dark ? "#8E8E93" : "#6E6E73" } }
+                        Text { id: nextGen; anchors.centerIn: parent; text: "NEXT-GEN"; font.family: Theme.fontFamily; font.pixelSize: 8; font.weight: Font.Black; font.letterSpacing: 0.3; color: Theme.dark ? "#1C1C1E" : "#FFFFFF" }
+                    }
+                }
+            }
+            IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: "more"; label: qsTr("Menu"); iconSize: 17; iconColor: Theme.textSecondary; onClicked: function(gx, gy) { sidebar.actionsRequested(gx, gy) } }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 34
+            radius: 7
+            color: Theme.searchBg
+            border.width: 1
+            border.color: searchField.activeFocus ? Theme.iconTint : Theme.hairlineStrong
+            Behavior on border.color { ColorAnimation { duration: 120 } }
+            RowLayout {
+                anchors { fill: parent; leftMargin: 10; rightMargin: 9 }
+                spacing: 6
+                TextInput {
+                    id: searchField
+                    Layout.fillWidth: true
+                    font.family: Theme.fontFamily; font.pixelSize: 13
+                    color: Theme.textPrimary
+                    selectionColor: Theme.accent
+                    selectedTextColor: "#FFFFFF"
+                    clip: true
+                    Accessible.name: qsTr("Search")
+                    onTextEdited: {
+                        if (text.trim().length > 0) sidebar.searchSubmitted(text)
+                        else sidebar.navigate("search")
+                    }
+                    onAccepted: if (text.trim().length > 0) sidebar.searchSubmitted(text)
+                    onActiveFocusChanged: if (activeFocus) sidebar.navigate("search")
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Search"); font: searchField.font; color: Theme.textTertiary; visible: !searchField.text }
+                }
+                IconButton {
+                    visible: searchField.text.length > 0
+                    Layout.preferredWidth: 18; Layout.preferredHeight: 18
+                    icon: "close"; label: qsTr("Clear search"); iconSize: 10; iconColor: Theme.textSecondary; fill: Theme.bgSurface2
+                    onClicked: { searchField.text = ""; sidebar.navigate("search") }
+                }
+                SfIcon { Layout.preferredWidth: 15; Layout.preferredHeight: 15; name: "search"; color: searchField.activeFocus ? Theme.iconTint : Theme.textTertiary }
+            }
+        }
+
+        SmoothFlickable {
+            id: tree
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentHeight: nav.implicitHeight + 12
+
+            // One highlight that glides to the chosen row, instead of one per row blinking on and off
+            Rectangle {
+                id: pill
+                readonly property Item row: Nav.sidebarRow
+                function place(animated) {
+                    if (!row) { opacity = 0; return }
+                    var fold = row.parent && row.parent.parent
+                    glide.enabled = animated && opacity > 0.5
+                    y = row.mapToItem(nav, 0, 0).y
+                    glide.enabled = true
+                    opacity = fold && fold.reveal !== undefined ? fold.reveal : 1
+                }
+                onRowChanged: place(true)
+                Connections { target: nav; function onImplicitHeightChanged() { pill.place(false); Qt.callLater(pill.place, false) } }
+                Component.onCompleted: Qt.callLater(place, false)
+                width: nav.width; height: 32; radius: 6
+                opacity: 0
+                color: Theme.bgActivePill
+                Behavior on y { id: glide; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 160 } }
+                Rectangle { anchors { left: parent.left; verticalCenter: parent.verticalCenter } width: 3; height: 16; radius: 1.5; color: Theme.iconTint }
+            }
+
+            ColumnLayout {
+                id: nav
+                width: parent.width
+                spacing: 2
+
+                NavRow { icon: "home"; label: qsTr("Home"); active: sidebar.activeRoute === "home"; onSelected: sidebar.navigate("home") }
+                NavRow { icon: "grid"; label: qsTr("New"); active: sidebar.activeRoute === "new"; onSelected: sidebar.navigate("new") }
+                NavRow { icon: "radio"; label: qsTr("Radio"); active: sidebar.activeRoute === "radio"; onSelected: sidebar.navigate("radio") }
+
+                NavRow { Layout.topMargin: 8; icon: "albums"; label: qsTr("Library"); group: true; open: sidebar.libraryExpanded; onSelected: sidebar.libraryExpanded = !sidebar.libraryExpanded }
+                Collapsible {
+                    open: sidebar.libraryExpanded
+                    NavRow { visible: sidebar.pins.length > 0; level: 1; icon: "pin"; label: qsTr("Pinned"); group: true; open: sidebar.pinsExpanded; onSelected: sidebar.pinsExpanded = !sidebar.pinsExpanded }
+                    Collapsible {
+                        open: sidebar.pinsExpanded
+                        visible: sidebar.pins.length > 0
+                        Repeater {
+                            model: sidebar.pins
+                            NavRow { level: 2; artwork: modelData.artworkUrl || ""; icon: "pin"; label: modelData.title || ""; action: "close"; actionLabel: qsTr("Unpin"); onSelected: sidebar.openPinnedItem(modelData); onActionClicked: sidebar.removePinRequested(modelData.id) }
+                        }
+                    }
+                    NavRow { level: 1; icon: "clock"; label: qsTr("Recently Added"); active: sidebar.activeRoute === "recent"; onSelected: sidebar.navigate("recent") }
+                    NavRow { level: 1; icon: "user"; label: qsTr("Artists"); active: sidebar.activeRoute === "artists"; onSelected: sidebar.navigate("artists") }
+                    NavRow { level: 1; icon: "albums"; label: qsTr("Albums"); active: sidebar.activeRoute === "albums"; onSelected: sidebar.navigate("albums") }
+                    NavRow { level: 1; icon: "music"; label: qsTr("Songs"); active: sidebar.activeRoute === "songs"; onSelected: sidebar.navigate("songs") }
+                    NavRow { level: 1; icon: "folder"; label: qsTr("Local Music"); active: sidebar.activeRoute === "local"; badge: sidebar.localCount; onSelected: sidebar.navigate("local") }
+                }
+
+                NavRow { Layout.topMargin: 8; icon: "playlist"; label: qsTr("Playlists"); group: true; open: sidebar.playlistsExpanded; action: "plus"; actionLabel: qsTr("New playlist"); actionAlways: true; onSelected: sidebar.playlistsExpanded = !sidebar.playlistsExpanded; onActionClicked: function(gx, gy) { sidebar.createMenuRequested(gx, gy) } }
+                Rectangle {
+                    visible: sidebar.creatingPlaylist
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.preferredHeight: 30
+                    radius: 6
+                    color: Theme.searchBg
+                    border.width: 1
+                    border.color: Theme.iconTint
+                    TextInput {
+                        id: newPlField
+                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                        verticalAlignment: TextInput.AlignVCenter
+                        clip: true
+                        font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textPrimary
+                        onAccepted: {
+                            if (!text.trim().length) return
+                            sidebar.createPlaylistRequested(text.trim())
+                            text = ""
+                            sidebar.creatingPlaylist = false
+                        }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Playlist name, then Enter"); font: newPlField.font; color: Theme.textTertiary; visible: !newPlField.text }
+                    }
+                }
+                Collapsible {
+                    open: sidebar.playlistsExpanded
+                    NavRow { level: 1; icon: "star"; label: qsTr("Favorite Songs"); active: sidebar.activeRoute === "favorites"; onSelected: sidebar.navigate("favorites") }
+                    Repeater {
+                        model: sidebar.playlists || []
+                        NavRow {
+                            level: 1
+                            icon: "playlist"; iconColor: Theme.textSecondary
+                            artwork: modelData.artworkUrl || ""
+                            label: modelData.name || qsTr("Playlist")
+                            onHoveredChanged: Nav.hover(modelData, hovered)
+                            active: sidebar.activeRoute === "playlist:" + modelData.id
+                            onSelected: sidebar.navigate("playlist:" + modelData.id)
+                            onMenuRequested: function(gx, gy) { if (modelData.source === "local" || modelData.canEdit) sidebar.playlistMenuRequested(modelData.source === "local" ? "playlist" : "apple", modelData.id, modelData.name, gx, gy) }
+                        }
+                    }
+                    Repeater {
+                        model: sidebar.smartPlaylists || []
+                        NavRow {
+                            level: 1
+                            icon: "sparkle"; iconColor: Theme.textSecondary
+                            label: modelData.name || qsTr("Smart Playlist")
+                            active: sidebar.activeRoute === "smart:" + modelData.id
+                            onSelected: sidebar.openSmartPlaylist(modelData.id)
+                            onMenuRequested: function(gx, gy) { sidebar.playlistMenuRequested("smart", modelData.id, modelData.name, gx, gy) }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.hairline }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.preferredHeight: 38
+            spacing: 2
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 38
+                radius: 8
+                color: accArea.containsMouse ? Theme.bgHover : "transparent"
+                // As in Apple's app: round photo (or initials) and the name, nothing else
+                Avatar {
+                    id: avatar
+                    anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                    width: 28
+                    source: sidebar.appleSignedIn ? sidebar.profile.artworkUrl || "" : ""
+                    name: sidebar.appleSignedIn ? sidebar.profile.name || "" : ""
+                }
+                Text {
+                    anchors { left: avatar.right; right: parent.right; leftMargin: 9; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    text: !sidebar.appleSignedIn ? qsTr("Sign In") : sidebar.profile.name || qsTr("My Account")
+                    font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Medium
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                MouseArea { id: accArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sidebar.openAppleSignIn() }
+            }
+            IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: "folder"; label: qsTr("Add music folder"); iconSize: 15; iconColor: Theme.textSecondary; onClicked: sidebar.openFolderPicker() }
+            IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: Theme.dark ? "sun" : "moon"; label: qsTr("Switch theme"); iconSize: 15; iconColor: Theme.textSecondary; onClicked: sidebar.toggleTheme() }
+        }
+    }
+
+    // Group body that slides open and shut; `reveal` scales whatever height the rows need
+    component Collapsible: Item {
+        id: fold
+        property bool open: true
+        property real reveal: open ? 1 : 0
+        default property alias rows: body.data
+        Behavior on reveal { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Layout.fillWidth: true
+        Layout.preferredHeight: body.implicitHeight * reveal
+        clip: reveal < 1
+        opacity: reveal
+        enabled: open
+        ColumnLayout { id: body; width: parent.width; spacing: 2 }
+    }
+
+    component NavRow: Rectangle {
+        id: navRow
+        property string icon: ""
+        property string artwork: ""
+        property color iconColor: Theme.iconTint
+        property string label: ""
+        property bool active: false
+        property int level: 0
+        property int badge: 0
+        property bool group: false // shows a disclosure arrow
+        property bool open: false
+        property string action: ""
+        property string actionLabel: ""
+        property bool actionAlways: false
+        signal selected()
+        signal actionClicked(real gx, real gy)
+        signal menuRequested(real gx, real gy)
+
+        readonly property bool hovered: rowArea.containsMouse || act.containsMouse
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        radius: 6
+        color: !active && hovered ? Theme.bgHover : Theme.alpha(Theme.textPrimary, 0)
+        Behavior on color { ColorAnimation { duration: 130 } }
+        onActiveChanged: if (active) Nav.sidebarRow = navRow; else if (Nav.sidebarRow === navRow) Nav.sidebarRow = null
+        Component.onCompleted: if (active) Nav.sidebarRow = navRow
+        Component.onDestruction: if (Nav.sidebarRow === navRow) Nav.sidebarRow = null
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+        Accessible.onPressAction: navRow.selected()
+
+        MouseArea {
+            id: rowArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: function(m) {
+                if (m.button === Qt.RightButton) {
+                    var p = mapToItem(null, m.x, m.y)
+                    navRow.menuRequested(p.x, p.y)
+                } else { if (!navRow.group) glyph.bounce(); navRow.selected() }
+            }
+        }
+        RowLayout {
+            anchors { fill: parent; leftMargin: 12 + navRow.level * 15; rightMargin: 8 }
+            spacing: 10
+            Item {
+                Layout.preferredWidth: navRow.artwork.length ? 20 : 16
+                Layout.preferredHeight: navRow.artwork.length ? 20 : 16
+                SfIcon { id: glyph; anchors.fill: parent; visible: !navRow.artwork.length; name: navRow.icon; color: navRow.iconColor; strokeWidth: 1.7 }
+                RoundedImage { anchors.fill: parent; visible: navRow.artwork.length > 0; radius: 4; source: navRow.artwork }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: navRow.label
+                font.family: Theme.fontFamily; font.pixelSize: 13
+                font.weight: navRow.active ? Font.DemiBold : Font.Normal
+                color: Theme.textPrimary
+                elide: Text.ElideRight
+            }
+            Text { visible: navRow.badge > 0; text: navRow.badge; font.family: Theme.fontFamily; font.pixelSize: 11; font.features: ({ "tnum": 1 }); color: Theme.textTertiary }
+            IconButton { id: act; visible: navRow.action.length > 0 && (navRow.actionAlways || rowArea.containsMouse || containsMouse); Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 5; icon: navRow.action; label: navRow.actionLabel; iconSize: navRow.action === "close" ? 10 : 13; iconColor: Theme.textSecondary; onClicked: function(gx, gy) { navRow.actionClicked(gx, gy) } }
+            SfIcon {
+                visible: navRow.group
+                Layout.preferredWidth: 11; Layout.preferredHeight: 11
+                name: "chevron-down"; strokeWidth: 2.4; color: Theme.textTertiary
+                rotation: navRow.open ? 180 : 0
+                Behavior on rotation { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            }
+        }
+    }
+}

@@ -1,0 +1,1288 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Effects
+import QtQuick.Layouts
+import QtQuick.Window
+import com.sleax.canto
+
+ApplicationWindow {
+    id: win
+    flags: Qt.Window | Qt.FramelessWindowHint
+    width: Math.min(1220, Screen.desktopAvailableWidth > 400 ? Screen.desktopAvailableWidth - 80 : 1220)
+    height: Math.min(800, Screen.desktopAvailableHeight > 400 ? Screen.desktopAvailableHeight - 100 : 800)
+    minimumWidth: 920
+    minimumHeight: 620
+    visible: true
+    title: "Canto"
+    color: "transparent"
+
+    readonly property real windowCornerRadius: win.visibility === Window.Maximized ? 0 : 12
+
+    function toggleMaximize() {
+        if (win.visibility === Window.Maximized) win.showNormal()
+        else win.showMaximized()
+    }
+
+    // Global Rust backend QObject
+    CantoBackend {
+        id: backend
+    }
+
+    // Basic-style controls (EQ sliders, preset list, switches) follow the app theme
+    palette {
+        window: Theme.dark ? "#3A3A3C" : "#FFFFFF"
+        base: Theme.popupBg
+        button: Theme.popupHover
+        buttonText: Theme.textPrimary
+        text: Theme.textPrimary
+        windowText: Theme.textPrimary
+        light: Theme.popupBg
+        midlight: Theme.popupHover
+        mid: Theme.textTertiary
+        dark: Theme.controlTint
+        highlight: Theme.controlTint
+        highlightedText: Theme.controlKnob
+    }
+
+    Component.onCompleted: {
+        if (backend.justUpdated) openSettings("about")
+    }
+
+    Binding { target: Theme; property: "dark"; value: win.appSettings.appearance === "dark" || (win.appSettings.appearance !== "light" && Qt.styleHints.colorScheme !== Qt.Light) }
+    Binding { target: Theme; property: "windowBlur"; value: backend.windowBlur && win.appSettings.windowBlur !== false }
+    Binding { target: Theme; property: "reducedMotion"; value: backend.reducedMotion }
+    Binding { target: Theme; property: "scrollSpeed"; value: ({ slow: 0.65, fast: 1.5 })[win.appSettings.scrollSpeed] || 1 }
+    Binding { target: Theme; property: "lyricsScale"; value: ({ small: 0.82, large: 1.22 })[win.appSettings.lyricsSize] || 1 }
+    Binding { target: Theme; property: "backdrop"; value: win.playerOpen ? fullPlayer : appContent }
+    Binding { target: Theme; property: "songPalette"; value: win.currentTrack.palette || [] }
+    Binding { target: Theme; property: "playerOpen"; value: win.playerOpen }
+    Binding {
+        target: Theme
+        property: "favorites"
+        value: {
+            var map = {}
+            for (var i = 0; i < win.allTracks.length; i++) {
+                var t = win.allTracks[i]
+                if (t.isFavorite) { map[t.id] = true; if (t.appleId) map["am_" + t.appleId] = true }
+            }
+            return map
+        }
+    }
+
+    Binding {
+        target: Theme
+        property: "page"
+        value: win.detailMode === "album" ? albumPage.tint : win.detailMode === "playlist" ? playlistPage.tint : win.detailMode === "artist" ? artistPage.pageColor : null
+    }
+
+    // True while a text field has focus: single-key shortcuts must not fire then
+    readonly property bool typing: activeFocusItem instanceof TextInput
+    readonly property bool dialogOpen: drmOpen || settingsOpen || getInfoOpen || smartDialogOpen || welcomeOpen || explicitOpen || importOpen || deleteTarget !== null
+    // Stays locked until the closing dialog has faded, so a second click cannot land behind it
+    readonly property bool locked: dialogOpen || unlockLater.running
+    onDialogOpenChanged: if (!dialogOpen) unlockLater.restart()
+    Timer { id: unlockLater; interval: 220 }
+    property var deleteTarget: null // a list at Apple waiting for confirmation
+    property real lastAudibleVolume: 0.85
+
+    onPlayerOpenChanged: if (playerOpen) backend.ensureLyrics()
+    onSidePanelChanged: if (sidePanel === "lyrics") backend.ensureLyrics()
+    // With the tray icon there, closing the window only puts it away; the music goes on
+    readonly property bool staysInTray: win.appSettings.closeToTray !== false && tray.available
+    onClosing: function(close) {
+        miniPlayerWin.close()
+        if (!staysInTray) { Qt.quit(); return }
+        close.accepted = false
+        win.hide()
+    }
+    function bringBack() { win.show(); win.raise(); win.requestActivate() }
+    Tray {
+        id: tray
+        visible: win.staysInTray
+        song: win.currentTrack.title || ""
+        artist: win.currentTrack.artist || ""
+        isPlaying: backend.isPlaying
+        windowShown: win.visible
+        onShowRequested: win.bringBack()
+        onHideRequested: win.hide()
+        onTogglePlayPause: backend.togglePlayPause()
+        onNextTrack: backend.nextTrack()
+        onPreviousTrack: backend.previousTrack()
+        onQuitRequested: Qt.quit()
+    }
+
+    // One search per pause in typing, not one per keystroke
+    property string pendingSearch: ""
+    Timer {
+        id: searchDebounce
+        interval: 250
+        onTriggered: backend.search(win.pendingSearch)
+    }
+
+    // 100ms Rust event + playback progress polling tick
+    Timer {
+        interval: 100
+        running: true
+        repeat: true
+        onTriggered: backend.pollTick()
+    }
+
+    // Parsed reactive models
+    property var currentTrack: Theme.safeParseJson(backend.currentTrackJson, ({}))
+    property var detailShelves: Theme.safeParseJson(backend.detailShelvesJson, ({}))
+    property var allTracks: Theme.safeParseJson(backend.tracksJson, [])
+    property var allAlbums: Theme.safeParseJson(backend.albumsJson, [])
+    property var allPlaylists: Theme.safeParseJson(backend.playlistsJson, [])
+    property var queueTracks: Theme.safeParseJson(backend.queueJson, [])
+    property var historyTracks: Theme.safeParseJson(backend.historyJson, [])
+    property var webPages: Theme.safeParseJson(backend.webPagesJson, ({}))
+    // The same object while nothing changed: a page that is only fetched again must not be rebuilt
+    property var pageMemo: ({})
+    function webPage(key) {
+        var fresh = webPages[key]
+        if (!fresh) return ({ loading: true, title: "", sections: [] })
+        var text = JSON.stringify(fresh), old = pageMemo[key]
+        if (!old || old.text !== text) pageMemo[key] = old = { text: text, page: fresh }
+        return old.page
+    }
+    property var lyricsData: Theme.safeParseJson(backend.lyricsJson, ({ synced: false, lines: [], plain: "", sourceLabel: "" }))
+    property var eqState: Theme.safeParseJson(backend.eqStateJson, ({ enabled: false, preset: "Flat", bands: [] }))
+    property var searchResults: Theme.safeParseJson(backend.searchResultsJson, ({ query: "", tracks: [], albums: [], playlists: [] }))
+    property var chartsData: Theme.safeParseJson(backend.chartsJson, ({ storefront: "tr", topSongs: [], topAlbums: [], topPlaylists: [] }))
+    property var recommendations: Theme.safeParseJson(backend.recommendationsJson, [])
+    property var recentPlayedTracks: Theme.safeParseJson(backend.recentPlayedJson, [])
+    property var albumDetail: Theme.safeParseJson(backend.activeAlbumDetailJson, ({ loading: false, album: ({}), tracks: [] }))
+    property var playlistDetail: Theme.safeParseJson(backend.activePlaylistDetailJson, ({ loading: false, playlist: ({}), tracks: [] }))
+    property var artistDetail: Theme.safeParseJson(backend.activeArtistDetailJson, ({ loading: false, artist: ({}) }))
+    property var pinnedItems: Theme.safeParseJson(backend.pinsJson, [])
+    property var smartPlaylists: Theme.safeParseJson(backend.smartPlaylistsJson, [])
+    property var appSettings: Theme.safeParseJson(backend.settingsJson, ({}))
+
+    // Real macOS Back / Forward Navigation History Stack
+    property string activeRoute: "home"
+    property string detailMode: "" // "" | "album" | "playlist" | "artist"
+    property var navHistory: [{ route: "home", detailMode: "" }]
+    property int navIndex: 0
+    readonly property bool canGoBack: navIndex > 0
+    readonly property bool canGoForward: navIndex < navHistory.length - 1
+
+    property string sidePanel: "" // "" | "lyrics" | "queue"
+    property bool playerOpen: false
+    // First start without an account; answered once, then never again
+    readonly property bool welcomeOpen: !backend.appleSignedIn && appSettings.onboarded === false && !signInStarted
+    property bool signInStarted: false
+    property bool explicitOpen: false
+    property bool importOpen: false
+    property double librarySeen: Date.now()
+    readonly property var ownPlaylists: allPlaylists.filter(function(p) { return p.source === "local" || p.canEdit })
+    property bool explicitShown: false
+    property string linkSongId: ""
+    property string pageKey: ""
+    readonly property bool previewing: backend.activeAudioBadge.indexOf("Preview") === 0
+    function togglePanel(name) { sidePanel = sidePanel === name ? "" : name }
+
+    Connections {
+        target: Nav
+        function onLikelyNext(item) {
+            if (item.source === "local") return
+            if (item.catalogId) backend.prefetch("album", item.catalogId)
+            else if (String(item.id || "").indexOf("am_pl_") === 0) backend.prefetch("playlist", item.id)
+        }
+    }
+    Connections {
+        target: backend
+        function onExplicitBlockedChanged() {
+            if (backend.explicitBlocked && !win.explicitShown) { win.explicitShown = true; win.explicitOpen = true }
+        }
+        function onAppleSignedInChanged() { if (backend.appleSignedIn) { win.signInStarted = false; backend.finishOnboarding() } }
+        function onLinkTargetJsonChanged() {
+            var t = Theme.safeParseJson(backend.linkTargetJson, ({}))
+            if (!t.kind) return
+            win.playerOpen = false
+            if (t.kind === "album") { win.linkSongId = t.songId; win.pushNav(win.activeRoute, "album", JSON.stringify(win.albumDetail.album)) }
+            else if (t.kind === "playlist") win.pushNav(win.activeRoute, "playlist", JSON.stringify(win.playlistDetail.playlist))
+            else if (t.kind === "artist") win.pushNav(win.activeRoute, "artist", t.id)
+            else if (t.kind === "search") { sidebar.setSearch(t.id); backend.search(t.id); win.pushNav("search", "") }
+            else if (t.kind === "page") win.openPage(t.id)
+        }
+    }
+    function openPage(key) {
+        backend.loadWebPage(key)
+        if (key === "new" || key === "radio" || key === "search") { pushNav(key, ""); return }
+        pageKey = key
+        pushNav("page:" + key, "")
+    }
+    // Names clicked anywhere (Nav.qml). Songs without a stored artist id are looked up at Apple.
+    function openArtistOf(item) {
+        playerOpen = false
+        if (item.source === "local") { artistsView.selectedArtist = item.artist; pushNav("artists", "") }
+        else if (item.artistId) openArtistView(item.artistId)
+        else if (item.appleId) backend.openArtistOf("song", item.appleId)
+        else if (item.catalogId) backend.openArtistOf("album", item.catalogId)
+    }
+    function openAlbumOf(track) {
+        playerOpen = false
+        var own = allAlbums.filter(function(a) { return track.source === "local" && a.id === track.albumId })
+        if (own.length) openAlbumView(own[0])
+        else if (track.appleId) backend.openAppleLink("https://music.apple.com/song/" + track.appleId)
+    }
+    Connections {
+        target: Nav
+        function onArtistRequested(item) { win.openArtistOf(item) }
+        function onAlbumRequested(track) { win.openAlbumOf(track) }
+    }
+
+    // An item of one of Apple's pages: albums and playlists carry their data, the rest is a link
+    function openWebItem(item) {
+        if (item.kind === "album") openAlbumView(item.data)
+        else if (item.kind === "playlist") openPlaylistView(item.data)
+        else backend.openAppleLink(item.url)
+    }
+    function playWebItem(item) {
+        if (item.kind === "album") backend.playCatalogAlbum(JSON.stringify(item.data), false)
+        else if (item.kind === "playlist") backend.playCatalogPlaylist(JSON.stringify(item.data), false)
+        else backend.openAppleLink(item.url)
+    }
+    function webItemMenu(item, gx, gy) {
+        if (item.kind === "album") openAlbumContextMenu(item.data, gx, gy)
+        else if (item.kind === "playlist") openPlaylistContextMenu(item.data, gx, gy)
+    }
+    property bool settingsOpen: false
+    property bool drmOpen: backend.appleSignedIn && !backend.drmReady
+    property bool getInfoOpen: false
+    property var getInfoTrack: ({})
+    property bool smartDialogOpen: false
+
+    // Context menu state
+    property bool ctxOpen: false
+    property real ctxX: 200
+    property real ctxY: 200
+    property string ctxTitle: ""
+    property string ctxSubtitle: ""
+    property var ctxItems: []
+    property var ctxTarget: null
+    property string ctxTargetKind: "" // "track" | "album" | "playlist" | "sidebarList"
+
+    // `arg` says which album, playlist or artist: without it Back would show whatever was opened last
+    function pushNav(route, mode, arg) {
+        var cur = navHistory[navIndex]
+        var key = detailKey(mode, arg)
+        if (cur && cur.route === route && cur.detailMode === mode && cur.key === key) return
+        var next = navHistory.slice(0, navIndex + 1)
+        next.push({ route: route, detailMode: mode, arg: arg, key: key })
+        if (next.length > 30) next.shift()
+        navHistory = next
+        navIndex = navHistory.length - 1
+        activeRoute = route
+        detailMode = mode
+        triggerViewTransition()
+    }
+    function detailKey(mode, arg) {
+        if (!mode || !arg) return ""
+        return mode === "artist" ? arg : Theme.safeParseJson(arg, ({})).id || ""
+    }
+    function travel(step) {
+        navIndex += step
+        var e = navHistory[navIndex]
+        linkSongId = ""
+        if (e.detailMode === "album" && e.key !== ((albumDetail.album || {}).id || "")) backend.openAlbumDetail(e.arg)
+        else if (e.detailMode === "playlist" && e.key !== ((playlistDetail.playlist || {}).id || "")) {
+            if (e.route.indexOf("smart:") === 0) backend.openSmartPlaylist(e.route.substring(6))
+            else backend.openPlaylistDetail(e.arg)
+        } else if (e.detailMode === "artist" && e.key !== ((artistDetail.artist || {}).id || "")) backend.openArtistDetail(e.arg)
+        activeRoute = e.route
+        detailMode = e.detailMode
+        if (activeRoute.indexOf("page:") === 0) { pageKey = activeRoute.substring(5); backend.loadWebPage(pageKey) }
+        triggerViewTransition()
+    }
+    function goBack() { if (canGoBack) travel(-1) }
+    function goForward() { if (canGoForward) travel(1) }
+
+    function triggerViewTransition() {
+        if (backend.reducedMotion) return
+        viewAnim.restart()
+    }
+
+    function isItemPinned(id) {
+        if (!id || !win.pinnedItems) return false
+        for (var i = 0; i < win.pinnedItems.length; i++) {
+            if (win.pinnedItems[i].id === id) return true
+        }
+        return false
+    }
+
+    function pinAlbum(a) {
+        backend.togglePin(JSON.stringify({ id: a.id, kind: "album", title: a.title || qsTr("Album"), subtitle: a.artist || "", artworkUrl: a.artworkUrl || "", payloadJson: JSON.stringify(a) }))
+    }
+    function pinPlaylist(p) {
+        backend.togglePin(JSON.stringify({ id: p.id, kind: "playlist", title: p.name || qsTr("Playlist"), subtitle: p.description || "", artworkUrl: p.artworkUrl || "", payloadJson: JSON.stringify(p) }))
+    }
+
+    function openGetInfo(trackObj) {
+        var t = (trackObj && trackObj.id) ? trackObj : win.currentTrack
+        if (!t || !t.id) return
+        win.getInfoTrack = t
+        win.getInfoOpen = true
+    }
+
+    function openTrackContextMenu(trackObj, gx, gy) {
+        if (!trackObj || !trackObj.id) return
+        win.ctxTarget = trackObj
+        win.ctxTargetKind = "track"
+        win.ctxX = gx
+        win.ctxY = gy
+        win.ctxTitle = trackObj.title || ""
+        win.ctxSubtitle = trackObj.artist || ""
+        var items = [
+            { label: qsTr("Play Now"), icon: "play", action: "play" },
+            { label: qsTr("Play Next"), icon: "queue", action: "playNext" },
+            { label: qsTr("Add to Queue"), icon: "plus", action: "addToQueue" },
+            { separator: true },
+            { label: Theme.isFavorite(trackObj) ? qsTr("Remove from Favorites") : qsTr("Add to Favorites"), icon: Theme.isFavorite(trackObj) ? "star-fill" : "star", action: "favorite" },
+            { label: qsTr("Song Info"), icon: "info", action: "getInfo" }
+        ]
+        var apple = trackObj.source !== "local" && trackObj.appleId
+        if (apple && backend.appleSignedIn && !win.allTracks.some(function(x) { return x.appleId === trackObj.appleId }))
+            items.push({ label: qsTr("Add to Library"), icon: "plus", action: "addLibrary" })
+        var own = win.ownPlaylists
+        if (own.length > 0) items.push({ separator: true })
+        for (var i = 0; i < own.length && i < 6; i++)
+            items.push({ label: qsTr("Add to “%1”").arg(own[i].name), icon: "playlist", action: "addTo:" + own[i].id })
+        if (own.length > 6) items.push({ label: qsTr("More Playlists…"), icon: "playlist", action: "lists:6" })
+        if (trackObj.appleId || trackObj.source === "local") {
+            items.push({ separator: true })
+            items.push({ label: qsTr("Go to Album"), icon: "albums", action: "goAlbum" })
+            items.push({ label: qsTr("Go to Artist"), icon: "user", action: "goArtist" })
+        }
+        win.ctxItems = items
+        win.ctxOpen = true
+    }
+
+    function openAlbumContextMenu(albObj, gx, gy) {
+        if (!albObj || !albObj.id) return
+        win.ctxTarget = albObj
+        win.ctxTargetKind = "album"
+        win.ctxX = gx
+        win.ctxY = gy
+        win.ctxTitle = albObj.title || ""
+        win.ctxSubtitle = albObj.artist || ""
+        var pinned = win.isItemPinned(albObj.id)
+        var items = [
+            { label: qsTr("Play Now"), icon: "play", action: "play" },
+            { label: qsTr("Shuffle"), icon: "shuffle", action: "shuffle" },
+            { label: qsTr("Open Album"), icon: "music", action: "open" },
+            { separator: true },
+            { label: pinned ? qsTr("Unpin") : qsTr("Pin to Sidebar"), icon: "pin", action: "pin" }
+        ]
+        if (albObj.source === "apple_music" && albObj.catalogId) {
+            items.push({ label: qsTr("Add to Library"), icon: "plus", action: "addLibrary" })
+        }
+        if (albObj.artist) {
+            items.push({ label: qsTr("Go to Artist"), icon: "user", action: "goArtist" })
+        }
+        win.ctxItems = items
+        win.ctxOpen = true
+    }
+
+    function openPlaylistContextMenu(plObj, gx, gy) {
+        if (!plObj || !plObj.id) return
+        win.ctxTarget = plObj
+        win.ctxTargetKind = "playlist"
+        win.ctxX = gx
+        win.ctxY = gy
+        win.ctxTitle = plObj.name || qsTr("Playlist")
+        win.ctxSubtitle = plObj.description || "Apple Music"
+        var pinned = win.isItemPinned(plObj.id)
+        win.ctxItems = [
+            { label: qsTr("Play Now"), icon: "play", action: "play" },
+            { label: qsTr("Shuffle"), icon: "shuffle", action: "shuffle" },
+            { label: qsTr("Open Playlist"), icon: "playlist", action: "open" },
+            { separator: true },
+            { label: pinned ? qsTr("Unpin") : qsTr("Pin to Sidebar"), icon: "pin", action: "pin" }
+        ]
+        win.ctxOpen = true
+    }
+
+    // Right-click on a sidebar playlist: only lists the user made can be deleted
+    function openSidebarListMenu(kind, id, name, gx, gy) {
+        win.ctxTarget = { id: id, kind: kind }
+        win.ctxTargetKind = "sidebarList"
+        win.ctxX = gx
+        win.ctxY = gy
+        win.ctxTitle = name
+        win.ctxSubtitle = kind === "smart" ? qsTr("Smart Playlist") : qsTr("Playlist")
+        win.ctxItems = [{ label: qsTr("Delete Playlist"), icon: "playlist", action: "delete", danger: true }]
+        win.ctxOpen = true
+    }
+
+    function deleteList(t) {
+        if (t.kind === "smart") backend.deleteSmartPlaylist(t.id)
+        else backend.deletePlaylist(t.id)
+        if (win.activeRoute === (t.kind === "smart" ? "smart:" : "playlist:") + t.id) win.pushNav("home", "")
+    }
+
+    // Second page of "add to list", for people with many lists
+    function openListPicker(track, from) {
+        var own = win.ownPlaylists, items = []
+        for (var i = from; i < own.length && i < from + 14; i++)
+            items.push({ label: own[i].name, icon: "playlist", action: "addTo:" + own[i].id })
+        if (own.length > from + 14) items.push({ label: qsTr("More Playlists…"), icon: "playlist", action: "lists:" + (from + 14) })
+        win.ctxTarget = track
+        win.ctxTargetKind = "track"
+        win.ctxTitle = qsTr("Add to Playlist")
+        win.ctxSubtitle = track.title
+        win.ctxItems = items
+        win.ctxOpen = true
+    }
+
+    function openSettings(section) {
+        settingsDialog.section = section
+        settingsOpen = true
+    }
+
+    function openActionsMenu(title, items, gx, gy) {
+        win.ctxTarget = ({})
+        win.ctxTargetKind = "app"
+        win.ctxX = gx
+        win.ctxY = gy
+        win.ctxTitle = title
+        win.ctxSubtitle = ""
+        win.ctxItems = items
+        win.ctxOpen = true
+    }
+
+    function handleContextAction(action) {
+        var t = win.ctxTarget
+        if (!t) return
+        if (win.ctxTargetKind === "app") {
+            if (action === "fullPlayer") win.playerOpen = true
+            else if (action === "miniPlayer") miniPlayerWin.visible = true
+            else if (action === "settings") win.openSettings("general")
+            else if (action === "newList") sidebar.startNewPlaylist()
+            else if (action === "import") win.importOpen = true
+            else if (action === "newSmart") win.smartDialogOpen = true
+            return
+        }
+        if (win.ctxTargetKind === "track") {
+            if (action === "play") backend.playTrackListJson(JSON.stringify([t]), 0, false)
+            else if (action === "playNext") backend.playNext(t.id)
+            else if (action === "addToQueue") backend.addToQueue(t.id)
+            else if (action === "favorite") backend.toggleFavorite(t.id)
+            else if (action === "getInfo") win.openGetInfo(t)
+            else if (action === "goAlbum") win.openAlbumOf(t)
+            else if (action === "addLibrary") backend.addCatalogToLibrary("song", t.appleId)
+            else if (action.indexOf("lists:") === 0) Qt.callLater(win.openListPicker, t, Number(action.substring(6)))
+            else if (action.indexOf("addTo:") === 0) backend.addToPlaylist(action.substring(6), t.id)
+            else if (action === "goArtist") win.openArtistOf(t)
+        } else if (win.ctxTargetKind === "album") {
+            if (action === "play") backend.playCatalogAlbum(JSON.stringify(t), false)
+            else if (action === "shuffle") backend.playCatalogAlbum(JSON.stringify(t), true)
+            else if (action === "open") win.openAlbumView(t)
+            else if (action === "pin") win.pinAlbum(t)
+            else if (action === "addLibrary" && t.catalogId) backend.addCatalogToLibrary("album", t.catalogId)
+            else if (action === "goArtist") win.openArtistOf(t)
+        } else if (win.ctxTargetKind === "sidebarList") {
+            if (action !== "delete") return
+            if (t.kind === "apple") win.deleteTarget = { id: t.id, kind: t.kind, name: win.ctxTitle }
+            else win.deleteList(t)
+        } else if (win.ctxTargetKind === "playlist") {
+            if (action === "play") backend.playCatalogPlaylist(JSON.stringify(t), false)
+            else if (action === "shuffle") backend.playCatalogPlaylist(JSON.stringify(t), true)
+            else if (action === "open") win.openPlaylistView(t)
+            else if (action === "pin") win.pinPlaylist(t)
+        }
+    }
+
+    function openAlbumView(alb) {
+        if (!alb) return
+        win.linkSongId = ""
+        backend.openAlbumDetail(JSON.stringify(alb))
+        win.pushNav(win.activeRoute, "album", JSON.stringify(alb))
+    }
+
+    function openPlaylistView(pl) {
+        if (!pl) return
+        backend.openPlaylistDetail(JSON.stringify(pl))
+        win.pushNav(win.activeRoute, "playlist", JSON.stringify(pl))
+    }
+
+    // Cards in the rows under an album or artist
+    function openShelfItem(x) {
+        if (x.kind === "artist") openArtistView(x.id)
+        else if (x.kind === "playlist") openPlaylistView(x)
+        else if (x.kind === "station") backend.openAppleLink(x.url)
+        else openAlbumView(x)
+    }
+    function playShelfItem(x) {
+        if (x.kind === "playlist") backend.playCatalogPlaylist(JSON.stringify(x), false)
+        else if (x.kind === "station") backend.openAppleLink(x.url)
+        else backend.playCatalogAlbum(JSON.stringify(x), false)
+    }
+    function openShelfMenu(x, gx, gy) {
+        if (x.kind === "playlist") openPlaylistContextMenu(x, gx, gy)
+        else if (x.kind === "album") openAlbumContextMenu(x, gx, gy)
+    }
+
+    function openArtistView(artistId) {
+        if (!artistId || artistId.length === 0) return
+        backend.openArtistDetail(artistId)
+        win.pushNav(win.activeRoute, "artist", artistId)
+    }
+
+    // Keyboard shortcuts matching macOS Music
+    readonly property bool free: !locked && !ctxOpen
+    Shortcut { sequence: "Space"; enabled: !win.typing && win.free; onActivated: backend.togglePlayPause() }
+    Shortcut { sequence: "Ctrl+F"; enabled: win.free && !win.playerOpen; onActivated: sidebar.focusSearch() }
+    Shortcut { sequence: "Ctrl+L"; enabled: win.free && !win.playerOpen; onActivated: win.togglePanel("lyrics") }
+    Shortcut { sequence: "Ctrl+U"; enabled: win.free && !win.playerOpen; onActivated: win.togglePanel("queue") }
+    Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.free; onActivated: win.playerOpen = !win.playerOpen }
+    Shortcut { sequence: "Ctrl+I"; enabled: win.free; onActivated: win.openGetInfo(win.currentTrack) }
+    Shortcut { sequence: "Ctrl+,"; enabled: win.settingsOpen || win.free; onActivated: if (win.settingsOpen) win.settingsOpen = false; else win.openSettings(settingsDialog.section) }
+    Shortcut { sequence: "Ctrl+Right"; enabled: !win.typing && win.free; onActivated: backend.nextTrack() }
+    Shortcut { sequence: "Ctrl+Left"; enabled: !win.typing && win.free; onActivated: backend.previousTrack() }
+    Shortcut { sequence: "Alt+Left"; enabled: win.free && !win.playerOpen; onActivated: win.goBack() }
+    Shortcut { sequence: "Alt+Right"; enabled: win.free && !win.playerOpen; onActivated: win.goForward() }
+    Shortcut { sequence: "Escape"; onActivated: {
+        if (win.ctxOpen) win.ctxOpen = false
+        else if (win.welcomeOpen) return // needs an answer
+        else if (win.drmOpen) win.drmOpen = false
+        else if (win.settingsOpen) win.settingsOpen = false
+        else if (win.getInfoOpen) win.getInfoOpen = false
+        else if (win.smartDialogOpen) win.smartDialogOpen = false
+        else if (win.explicitOpen) win.explicitOpen = false
+        else if (win.importOpen) win.importOpen = false
+        else if (win.deleteTarget) win.deleteTarget = null
+        else if (win.playerOpen) win.playerOpen = false
+        else if (sidebar.cancelInput()) return
+        else if (win.sidePanel) win.sidePanel = ""
+        else if (win.canGoBack) win.goBack()
+    } }
+
+    // Hidden MusicKit Widevine Audio Engine (never visible!)
+    HiddenMusicKitPlayer {
+        id: hiddenMusicKit
+        appleSignedIn: backend.appleSignedIn
+        storefront: backend.appleStorefront
+        devToken: backend.appleDevToken
+        userToken: backend.appleUserToken
+        commandJson: backend.appleCommandJson
+        volume: backend.volume
+        onPlaybackStateReported: function(playing, posMs, durMs) {
+            backend.reportApplePlaybackState(playing, posMs, durMs)
+        }
+        onTrackEnded: backend.reportAppleTrackEnded()
+        onRadioItem: function(id, title, artist, artwork) { backend.reportRadioItem(id, title, artist, artwork) }
+        onPlaybackError: function(msg) { backend.reportApplePlaybackError(msg) }
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: qsTr("Choose a local music folder (FLAC, ALAC, WAV, MP3)")
+        onAccepted: backend.scanFolder(selectedFolder.toString())
+    }
+
+    // Main Shell Layout: translucent sidebar / top bar / canvas over the compositor blur
+    Item {
+        id: shellRoot
+        anchors.fill: parent
+
+        // Rounded window mask for the full-screen lyrics layer
+        Item {
+            id: windowMaskItem
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+            Rectangle {
+                anchors.fill: parent
+                radius: win.windowCornerRadius
+                color: "#FFFFFF"
+            }
+        }
+
+        // Everything behind the overlays; softly blurred while a dialog is up
+        Item {
+            id: appContent
+            anchors.fill: parent
+            // Nothing behind a dialog, menu or the full player reacts: no clicks, wheel, hover or typing
+            enabled: !win.locked && !win.ctxOpen && !win.playerOpen
+            layer.enabled: win.dialogOpen && GraphicsInfo.api !== GraphicsInfo.Software
+            layer.effect: MultiEffect {
+                blurEnabled: true
+                blur: 0.7
+                blurMax: 40
+                autoPaddingEnabled: false
+            }
+
+        Item {
+            id: contentHost
+            anchors.top: topBar.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: sidebar.right
+            anchors.right: parent.right
+            // The page makes room for the panel when the window is wide enough, otherwise it slides over
+            anchors.rightMargin: win.sidePanel && win.width >= 1100 ? sidePanelItem.width : 0
+            clip: true
+
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.winCanvas
+                bottomRightRadius: contentHost.anchors.rightMargin > 0 ? 0 : win.windowCornerRadius
+            }
+
+            // Active View Container (unobstructed full height — zero floating bottom bar covering album covers!)
+            Item {
+                id: viewHost
+                anchors.fill: parent
+                property real enterOffset: 0
+                transform: Translate { y: viewHost.enterOffset }
+
+                ParallelAnimation {
+                    id: viewAnim
+                    NumberAnimation { target: viewHost; property: "opacity"; from: 0.88; to: 1.0; duration: 160; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: viewHost; property: "enterOffset"; from: 6; to: 0; duration: 180; easing.type: Easing.OutCubic }
+                }
+
+                HomeView {
+                    id: homeViewItem
+                    anchors.fill: parent
+                    visible: win.activeRoute === "home" && win.detailMode === ""
+                    albums: win.allAlbums
+                    charts: win.chartsData
+                    recommendations: win.recommendations
+                    recentPlayed: win.recentPlayedTracks
+                    onOpenStation: function(st) { backend.openAppleLink(st.url) }
+                    appleSignedIn: backend.appleSignedIn
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    onOpenAlbum: function(alb) { win.openAlbumView(alb) }
+                    onOpenPlaylist: function(pl) { win.openPlaylistView(pl) }
+                    onPlayAlbum: function(alb) { backend.playCatalogAlbum(JSON.stringify(alb), false) }
+                    onPlayPlaylist: function(pl) { backend.playCatalogPlaylist(JSON.stringify(pl), false) }
+                    onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                    onOpenAppleSignIn: win.openSettings("account")
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                    onOpenAlbumMenu: function(a, gx, gy) { win.openAlbumContextMenu(a, gx, gy) }
+                    onOpenPlaylistMenu: function(p, gx, gy) { win.openPlaylistContextMenu(p, gx, gy) }
+                }
+
+                // New and Radio stay once built, so going back to them is instant; other pages share one
+                Component {
+                    id: editorialPage
+                    EditorialView {
+                        id: editorialView
+                        readonly property string key: parent ? parent.key : ""
+
+                        heading: editorialView.key === "new" ? qsTr("New") : editorialView.key === "radio" ? qsTr("Radio") : ""
+                        page: win.webPage(editorialView.key)
+                        currentTrackId: win.currentTrack.id || ""
+                        isPlaying: backend.isPlaying
+                        onOpenItem: function(it) { win.openWebItem(it) }
+                        onPlayItem: function(it) { win.playWebItem(it) }
+                        onOpenItemMenu: function(it, gx, gy) { win.webItemMenu(it, gx, gy) }
+                        onOpenLink: function(url) { backend.openAppleLink(url) }
+                        onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                        onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                        onRetry: backend.loadWebPage(editorialView.key)
+                    }
+                }
+                Repeater {
+                    model: ["new", "radio", ""]
+                    Loader {
+                        id: slot
+                        readonly property string key: {
+                            if (modelData) return modelData
+                            if (win.activeRoute === "search" && !win.searchResults.query) return "search"
+                            return win.activeRoute.indexOf("page:") === 0 ? win.pageKey : ""
+                        }
+                        readonly property bool current: key.length > 0 && (!modelData || win.activeRoute === modelData)
+                        readonly property string shown: current ? key : ""
+                        property bool visited: false
+                        anchors.fill: parent
+                        asynchronous: true
+                        active: modelData ? visited : key.length > 0
+                        visible: current && win.detailMode === ""
+                        sourceComponent: editorialPage
+                        onShownChanged: {
+                            if (!shown) return
+                            visited = true
+                            backend.loadWebPage(shown)
+                            if (item) item.contentY = 0
+                        }
+                        PageSkeleton { visible: slot.status === Loader.Loading; x: 36; y: 92; width: parent.width - 72; tile: Theme.tileWidth(parent.width, parent.width > 1150 ? 6 : 5, 20, 140, 210); big: Theme.tileWidth(parent.width, parent.width > 1000 ? 3 : 2, 20, 260, 460) }
+                    }
+                }
+
+                LibraryAlbumsView {
+                    anchors.fill: parent
+                    visible: ["recent", "albums", "local"].indexOf(win.activeRoute) >= 0 && win.detailMode === ""
+                    localOnly: win.activeRoute === "local"
+                    byTitle: win.activeRoute === "albums"
+                    albums: win.allAlbums
+                    onOpenAlbum: function(alb) { win.openAlbumView(alb) }
+                    onPlayAlbum: function(alb) { backend.playCatalogAlbum(JSON.stringify(alb), false) }
+                    onOpenAlbumMenu: function(a, gx, gy) { win.openAlbumContextMenu(a, gx, gy) }
+                    onOpenFolderPicker: folderDialog.open()
+                }
+
+                ArtistsLibraryView {
+                    id: artistsView
+                    anchors.fill: parent
+                    visible: win.activeRoute === "artists" && win.detailMode === ""
+                    tracks: win.allTracks
+                    albums: win.allAlbums
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                    onOpenAlbum: function(alb) { win.openAlbumView(alb) }
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                }
+
+                LibrarySongsView {
+                    anchors.fill: parent
+                    visible: (win.activeRoute === "songs" || win.activeRoute === "favorites") && win.detailMode === ""
+                    showFavorites: win.activeRoute === "favorites"
+                    heading: win.activeRoute === "favorites" ? qsTr("Favorite Songs") : qsTr("Songs")
+                    tracks: {
+                        if (win.activeRoute === "favorites") {
+                            return win.allTracks.filter(function(t) { return !!t.isFavorite })
+                        }
+                        return win.allTracks
+                    }
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    onPlayTrack: function(idx) { backend.playTrackListJson(JSON.stringify(tracks), idx, false) }
+                    onToggleFavorite: function(t) { backend.toggleFavorite(t.id) }
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                }
+
+                DetailView {
+                    id: albumPage
+                    shelves: win.detailShelves.id === info.catalogId ? (win.detailShelves.shelves || []) : []
+                    onOpenItem: function(x) { win.openShelfItem(x) }
+                    onPlayItem: function(x) { win.playShelfItem(x) }
+                    onOpenItemMenu: function(x, gx, gy) { win.openShelfMenu(x, gx, gy) }
+                    anchors.fill: parent
+                    visible: win.detailMode === "album"
+                    kind: "album"
+                    bottomRightRadius: contentHost.anchors.rightMargin > 0 ? 0 : win.windowCornerRadius
+                    info: win.albumDetail.album || ({})
+                    tracks: win.albumDetail.tracks || []
+                    loading: !!win.albumDetail.loading
+                    highlightId: win.linkSongId
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    isPinned: win.isItemPinned(info.id)
+                    onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                    onToggleFavorite: function(t) { backend.toggleFavorite(t.id) }
+                    onAddToLibrary: if (info.catalogId) backend.addCatalogToLibrary("album", info.catalogId)
+                    onTogglePin: if (info.id) win.pinAlbum(info)
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                    onOpenMenu: function(gx, gy) { win.openAlbumContextMenu(info, gx, gy) }
+                }
+
+                ArtistDetailView {
+                    id: artistPage
+                    bottomRightRadius: contentHost.anchors.rightMargin > 0 ? 0 : win.windowCornerRadius
+                    shelves: win.detailShelves.id === artist.id ? (win.detailShelves.shelves || []) : []
+                    onOpenItem: function(x) { win.openShelfItem(x) }
+                    onPlayItem: function(x) { win.playShelfItem(x) }
+                    onOpenItemMenu: function(x, gx, gy) { win.openShelfMenu(x, gx, gy) }
+                    anchors.fill: parent
+                    visible: win.detailMode === "artist"
+                    detail: win.artistDetail
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    onOpenAlbum: function(alb) { win.openAlbumView(alb) }
+                    onPlayAlbum: function(alb) { backend.playCatalogAlbum(JSON.stringify(alb), false) }
+                    onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                    onOpenAlbumMenu: function(a, gx, gy) { win.openAlbumContextMenu(a, gx, gy) }
+                }
+
+                DetailView {
+                    id: playlistPage
+                    anchors.fill: parent
+                    visible: win.detailMode === "playlist"
+                    kind: "playlist"
+                    bottomRightRadius: contentHost.anchors.rightMargin > 0 ? 0 : win.windowCornerRadius
+                    info: win.playlistDetail.playlist || ({})
+                    tracks: win.playlistDetail.tracks || []
+                    loading: !!win.playlistDetail.loading
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    isPinned: win.isItemPinned(info.id)
+                    onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                    onToggleFavorite: function(t) { backend.toggleFavorite(t.id) }
+                    onAddToLibrary: if (info.id) backend.addCatalogToLibrary("playlist", info.id.replace("am_pl_", ""))
+                    onTogglePin: if (info.id) win.pinPlaylist(info)
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                    onOpenMenu: function(gx, gy) { win.openPlaylistContextMenu(info, gx, gy) }
+                }
+
+                SearchView {
+                    anchors.fill: parent
+                    visible: win.activeRoute === "search" && win.detailMode === "" && !!win.searchResults.query
+                    results: win.searchResults
+                    currentTrackId: win.currentTrack.id || ""
+                    isPlaying: backend.isPlaying
+                    onPlayTrackList: function(list, idx, shuf) { backend.playTrackListJson(JSON.stringify(list), idx, shuf) }
+                    onOpenAlbum: function(alb) { win.openAlbumView(alb) }
+                    onOpenPlaylist: function(pl) { win.openPlaylistView(pl) }
+                    onPlayAlbum: function(alb) { backend.playCatalogAlbum(JSON.stringify(alb), false) }
+                    onPlayPlaylist: function(pl) { backend.playCatalogPlaylist(JSON.stringify(pl), false) }
+                    onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+                    onOpenAlbumMenu: function(a, gx, gy) { win.openAlbumContextMenu(a, gx, gy) }
+                    onOpenPlaylistMenu: function(p, gx, gy) { win.openPlaylistContextMenu(p, gx, gy) }
+                }
+            }
+        }
+
+        // Docked top transport bar (54px)
+        TopPlayerBar {
+            id: topBar
+            z: 35
+            anchors.top: parent.top
+            anchors.left: sidebar.right
+            anchors.right: parent.right
+            cornerRadius: win.windowCornerRadius
+            currentTrack: win.currentTrack
+            isPlaying: backend.isPlaying
+            positionMs: backend.positionMs
+            durationMs: backend.durationMs
+            volume: backend.volume
+            shuffleEnabled: backend.shuffleEnabled
+            repeatMode: backend.repeatMode
+            audioBadge: backend.activeAudioBadge
+            queueOpen: win.sidePanel === "queue"
+            lyricsOpen: win.sidePanel === "lyrics"
+            onToggleMute: backend.setVolumeLevel(backend.volume > 0.01 ? 0.0 : win.lastAudibleVolume)
+            isMaximized: win.visibility === Window.Maximized
+
+            onTogglePlayPause: backend.togglePlayPause()
+            onPreviousTrack: backend.previousTrack()
+            onNextTrack: backend.nextTrack()
+            onSeekTo: function(ms) { backend.seekTo(Math.round(ms)) }
+            onVolumeChangedByUser: function(v) {
+                if (v > 0.01) win.lastAudibleVolume = v
+                backend.setVolumeLevel(v)
+            }
+            onToggleShuffle: backend.toggleShuffle()
+            onCycleRepeat: backend.cycleRepeat()
+            onToggleFavorite: if (win.currentTrack.id) backend.toggleFavorite(win.currentTrack.id)
+            onToggleQueue: win.togglePanel("queue")
+            onToggleLyrics: win.togglePanel("lyrics")
+            onOpenFullPlayer: win.playerOpen = true
+            onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+            onWindowDragRequested: win.startSystemMove()
+            onWindowMinimizeRequested: win.showMinimized()
+            onWindowMaximizeRequested: win.toggleMaximize()
+            onWindowCloseRequested: win.close()
+        }
+
+        Sidebar {
+            id: sidebar
+            z: 30
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            cornerRadius: win.windowCornerRadius
+            onPlaylistMenuRequested: function(kind, id, name, gx, gy) { win.openSidebarListMenu(kind, id, name, gx, gy) }
+            activeRoute: win.activeRoute
+            canGoBack: win.canGoBack
+            playlists: win.allPlaylists
+            smartPlaylists: win.smartPlaylists
+            pins: win.pinnedItems
+            appleSignedIn: backend.appleSignedIn
+            profile: Theme.safeParseJson(backend.profileJson, ({}))
+            localCount: backend.localTrackCount
+            onGoBackRequested: win.goBack()
+            onWindowMaximizeRequested: win.toggleMaximize()
+            onWindowDragRequested: win.startSystemMove()
+            onNavigate: function(route) {
+                if (route.indexOf("playlist:") === 0) {
+                    var pid = route.substring(9)
+                    var found = null
+                    for (var i = 0; i < win.allPlaylists.length; i++) {
+                        if (win.allPlaylists[i].id === pid) { found = win.allPlaylists[i]; break }
+                    }
+                    if (found) {
+                        backend.openPlaylistDetail(JSON.stringify(found))
+                        win.pushNav(route, "playlist", JSON.stringify(found))
+                        return
+                    }
+                }
+                if (route === "home" && win.activeRoute === "home" && win.detailMode === "") {
+                    homeViewItem.scrollToTop()
+                }
+                win.pushNav(route, "")
+            }
+            onSearchSubmitted: function(q) {
+                win.pendingSearch = q
+                searchDebounce.restart()
+                win.pushNav("search", "")
+            }
+            onOpenAppleSignIn: win.openSettings("account")
+            onOpenFolderPicker: folderDialog.open()
+            onActionsRequested: function(gx, gy) {
+                win.openActionsMenu("", [
+                    { label: qsTr("Full Player"), icon: "expand", action: "fullPlayer" },
+                    { label: qsTr("Mini Player"), icon: "miniplayer", action: "miniPlayer" },
+                    { separator: true },
+                    { label: qsTr("Import Music"), icon: "import", action: "import" },
+                    { label: qsTr("Settings"), icon: "settings", action: "settings" }
+                ], gx, gy)
+            }
+            onCreateMenuRequested: function(gx, gy) {
+                win.openActionsMenu("", [
+                    { label: qsTr("New Playlist"), icon: "playlist", action: "newList" },
+                    { label: qsTr("New Smart Playlist"), icon: "sparkle", action: "newSmart" },
+                    { label: qsTr("Import from Spotify or YouTube"), icon: "import", action: "import" }
+                ], gx, gy)
+            }
+            onToggleTheme: settingsDialog.set("appearance", Theme.dark ? "light" : "dark")
+            onCreatePlaylistRequested: function(name) { backend.createPlaylist(name) }
+            onOpenSmartPlaylist: function(sid) {
+                backend.openSmartPlaylist(sid)
+                win.pushNav("smart:" + sid, "playlist", JSON.stringify(win.playlistDetail.playlist))
+            }
+            onOpenPinnedItem: function(pin) {
+                if (!pin) return
+                try {
+                    if (pin.kind === "album") win.openAlbumView(JSON.parse(pin.payloadJson))
+                    else if (pin.kind === "playlist") win.openPlaylistView(JSON.parse(pin.payloadJson))
+                    else if (pin.kind === "artist") win.openArtistView(pin.payloadJson)
+                } catch (e) {}
+            }
+            onRemovePinRequested: function(pid) { backend.removePin(pid) }
+        }
+
+        }
+
+        SidePanel {
+            id: sidePanelItem
+            enabled: appContent.enabled
+            // Keeps its content while sliding out
+            property string lastMode: "lyrics"
+            Connections { target: win; function onSidePanelChanged() { if (win.sidePanel) sidePanelItem.lastMode = win.sidePanel } }
+            z: 32
+            anchors { top: parent.top; topMargin: topBar.height; bottom: parent.bottom }
+            width: Math.min(340, Math.max(300, win.width * 0.25))
+            x: win.sidePanel ? parent.width - width : parent.width
+            visible: x < parent.width - 1
+            Behavior on x { enabled: !backend.reducedMotion; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            mode: lastMode
+            bottomRadius: win.windowCornerRadius
+            // Nothing lies behind it while docked, so there is nothing to blur
+            backdropSource: contentHost.anchors.rightMargin > 0 ? null : appContent
+            currentTrack: win.currentTrack
+            lyricsData: win.lyricsData
+            positionMs: backend.positionMs
+            isPlaying: backend.isPlaying
+            previewing: win.previewing
+            reducedMotion: backend.reducedMotion
+            queue: win.queueTracks
+            history: win.historyTracks
+            autoplayEnabled: backend.autoplayEnabled
+            onSeekTo: function(ms) { backend.seekTo(Math.round(ms)) }
+            onPlayQueueIndex: function(idx) { backend.playQueueIndex(idx) }
+            onRemoveQueueIndex: function(idx) { backend.removeQueueIndex(idx) }
+            onPlayHistoryTrack: function(t) { backend.playTrackListJson(JSON.stringify([t]), 0, false) }
+            onClearQueue: backend.clearQueue()
+            onToggleAutoplay: backend.toggleAutoplay()
+        }
+
+        FullPlayer {
+            id: fullPlayer
+            enabled: !win.locked && !win.ctxOpen
+            anchors.fill: parent
+            z: 45
+            layer.enabled: win.windowCornerRadius > 0 && visible
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: windowMaskItem
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+            }
+            open: win.playerOpen
+            reducedMotion: backend.reducedMotion
+            currentTrack: win.currentTrack
+            isPlaying: backend.isPlaying
+            positionMs: backend.positionMs
+            durationMs: backend.durationMs
+            volume: backend.volume
+            previewing: win.previewing
+            shuffleEnabled: backend.shuffleEnabled
+            repeatMode: backend.repeatMode
+            lyricsData: win.lyricsData
+            queueTracks: win.queueTracks
+            historyTracks: win.historyTracks
+            autoplayEnabled: backend.autoplayEnabled
+            onCloseRequested: win.playerOpen = false
+            onMiniPlayerRequested: { win.playerOpen = false; miniPlayerWin.visible = true }
+            onTogglePlayPause: backend.togglePlayPause()
+            onPreviousTrack: backend.previousTrack()
+            onNextTrack: backend.nextTrack()
+            onSeekTo: function(ms) { backend.seekTo(Math.round(ms)) }
+            onVolumeChangedByUser: function(v) { backend.setVolumeLevel(v) }
+            onToggleFavorite: if (win.currentTrack.id) backend.toggleFavorite(win.currentTrack.id)
+            onToggleShuffle: backend.toggleShuffle()
+            onCycleRepeat: backend.cycleRepeat()
+            onPlayQueueIndex: function(idx) { backend.playQueueIndex(idx) }
+            onRemoveQueueIndex: function(idx) { backend.removeQueueIndex(idx) }
+            onPlayHistoryTrack: function(t) { backend.playTrackListJson(JSON.stringify([t]), 0, false) }
+            onClearQueue: backend.clearQueue()
+            onToggleAutoplay: backend.toggleAutoplay()
+            onOpenTrackMenu: function(t, gx, gy) { win.openTrackContextMenu(t, gx, gy) }
+            onWindowDragRequested: win.startSystemMove()
+        }
+
+        // Takes every click, wheel, hover and cursor that a dialog above does not use
+        MouseArea {
+            anchors.fill: parent
+            z: 49
+            visible: win.locked
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            cursorShape: Qt.ArrowCursor
+            onWheel: function(w) { w.accepted = true }
+        }
+
+        PromptDialog {
+            anchors.fill: parent
+            z: 52
+            open: win.deleteTarget !== null
+            property string name: ""
+            onOpenChanged: if (open) name = win.deleteTarget.name
+            icon: "playlist"
+            title: qsTr("Delete “%1”?").arg(name)
+            body: qsTr("The playlist is removed from your Apple Music account and all your devices. The songs stay in your library.")
+            primaryText: qsTr("Delete Playlist")
+            secondaryText: qsTr("Cancel")
+            onAccepted: { var d = win.deleteTarget; win.deleteTarget = null; if (d) win.deleteList(d) }
+            onSecondary: win.deleteTarget = null
+        }
+        PromptDialog {
+            anchors.fill: parent
+            z: 52
+            open: win.drmOpen
+            icon: "music"
+            title: qsTr("One thing is missing")
+            body: qsTr("Apple protects full songs with Widevine, which Canto takes from an installed browser. Install Google Chrome, or play any protected video in Firefox once, then start Canto again. Until then you hear previews.")
+            primaryText: qsTr("Get Chrome")
+            secondaryText: qsTr("Later")
+            onAccepted: { win.drmOpen = false; Qt.openUrlExternally("https://www.google.com/chrome/") }
+            onSecondary: win.drmOpen = false
+        }
+        PromptDialog {
+            anchors.fill: parent
+            z: 52
+            open: win.welcomeOpen
+            title: qsTr("Welcome to Canto")
+            body: qsTr("Sign in with your Apple Account for your library, playlists and recommendations. You enter your password on Apple's own page.")
+            primaryText: qsTr("Sign in with Apple")
+            secondaryText: qsTr("Not Now")
+            onAccepted: { win.signInStarted = true; signInWindow.show() }
+            onSecondary: backend.finishOnboarding()
+        }
+        PromptDialog {
+            anchors.fill: parent
+            z: 52
+            open: win.explicitOpen
+            icon: "info"
+            title: qsTr("This song is explicit")
+            body: qsTr("Explicit music is turned off in your Apple Account, so only a short preview plays. You only need to turn it on once:")
+            guide: Component { ExplicitGuide { playing: win.explicitOpen; reducedMotion: backend.reducedMotion } }
+            primaryText: settingsOpened ? qsTr("Done, Play Again") : qsTr("Open Apple Settings")
+            secondaryText: settingsOpened ? qsTr("Open the Settings Page Again") : qsTr("Not Now")
+            property bool settingsOpened: false
+            onOpenChanged: if (!open) settingsOpened = false
+            onAccepted: {
+                if (!settingsOpened) { settingsOpened = true; Qt.openUrlExternally("https://music.apple.com/account/settings"); return }
+                win.explicitOpen = false
+                win.explicitShown = false
+                backend.explicitBlocked = false
+                backend.playTrackListJson(JSON.stringify([win.currentTrack].concat(win.queueTracks)), 0, false)
+            }
+            onSecondary: if (settingsOpened) Qt.openUrlExternally("https://music.apple.com/account/settings"); else win.explicitOpen = false
+        }
+
+        SettingsDialog {
+            id: settingsDialog
+            anchors.fill: parent; z: 50
+            open: win.settingsOpen
+            backend: backend
+            settings: win.appSettings
+            profile: Theme.safeParseJson(backend.profileJson, ({}))
+            eq: win.eqState
+            update: Theme.safeParseJson(backend.updateJson, ({ status: "idle" }))
+            folders: Theme.safeParseJson(backend.scanFoldersJson, [])
+            onCloseRequested: win.settingsOpen = false
+            onImportRequested: win.importOpen = true
+            onSignInRequested: signInWindow.show()
+            onFolderRequested: folderDialog.open()
+        }
+
+        GetInfoDialog {
+            anchors.fill: parent; z: 50
+            open: win.getInfoOpen
+            track: win.getInfoTrack
+            onCloseRequested: win.getInfoOpen = false
+            onSaveMetadata: function(patch) { backend.updateTrackMetadata(JSON.stringify(patch)) }
+        }
+
+        SmartPlaylistDialog {
+            anchors.fill: parent; z: 50
+            open: win.smartDialogOpen
+            onCloseRequested: win.smartDialogOpen = false
+            onSaveSmartPlaylist: function(sp) { backend.saveSmartPlaylist(JSON.stringify(sp)) }
+        }
+
+        ImportDialog {
+            anchors.fill: parent; z: 51
+            open: win.importOpen
+            signedIn: backend.appleSignedIn
+            storefront: backend.appleStorefront || "tr"
+            onCloseRequested: win.importOpen = false
+            onSignInRequested: signInWindow.show()
+            onOpened: win.librarySeen = 0
+        }
+
+        // Changes made on the phone or on Apple's site show up when coming back to Canto
+        Connections {
+            target: Qt.application
+            function onStateChanged() {
+                if (Qt.application.state !== Qt.ApplicationActive || Date.now() - win.librarySeen < 60000) return
+                win.librarySeen = Date.now()
+                backend.refreshAppleLibrary()
+            }
+        }
+
+        // Right-click / ••• context menu
+        ContextMenu {
+            anchors.fill: parent
+            z: 60
+            backdropSource: Theme.backdrop
+            tint: Theme.surfaceTint
+            open: win.ctxOpen
+            menuX: win.ctxX
+            menuY: win.ctxY
+            headerTitle: win.ctxTitle
+            headerSubtitle: win.ctxSubtitle
+            menuItems: win.ctxItems
+            onActionTriggered: function(act) { win.handleContextAction(act) }
+            onCloseRequested: win.ctxOpen = false
+        }
+
+        // Transient status toast (bottom-center)
+        Rectangle {
+            id: statusToast
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottomMargin: 18
+            z: 70
+            height: 30
+            width: Math.min(toastTxt.implicitWidth + 24, shellRoot.width - 40)
+            radius: 15
+            color: "transparent"
+            opacity: 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+            DialogSurface {}
+            Text {
+                id: toastTxt
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, shellRoot.width - 64)
+                elide: Text.ElideRight
+                text: Messages.text(backend.statusMessage)
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: Theme.textPrimary
+            }
+
+            Timer {
+                id: toastHideTimer
+                interval: 2600
+                onTriggered: {
+                    statusToast.opacity = 0.0
+                    toastReset.restart()
+                }
+            }
+
+            Timer {
+                id: toastReset
+                interval: 200
+                onTriggered: backend.statusMessage = ""
+            }
+
+            Connections {
+                target: backend
+                function onStatusMessageChanged() {
+                    if (backend.statusMessage) {
+                        statusToast.opacity = 1.0
+                        toastHideTimer.restart()
+                    }
+                }
+            }
+        }
+
+        // Back and forward buttons of the mouse; every other button goes through to the page
+        MouseArea {
+            anchors.fill: parent
+            z: 80
+            acceptedButtons: Qt.BackButton | Qt.ForwardButton
+            onPressed: function(ev) {
+                if (win.ctxOpen) win.ctxOpen = false
+                else if (win.locked) return
+                else if (win.playerOpen) { if (ev.button === Qt.BackButton) win.playerOpen = false }
+                else if (ev.button === Qt.BackButton) win.goBack()
+                else win.goForward()
+            }
+        }
+
+        // Subtle outer 1px frameless window border + native Wayland/X11/Windows edge resize handles
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            radius: win.windowCornerRadius
+            border.width: 1
+            border.color: Theme.hairline
+            z: 90
+        }
+
+        MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; z: 95; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
+        MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; z: 95; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
+        MouseArea { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 5; z: 95; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.TopEdge) }
+        MouseArea { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 5; z: 95; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.BottomEdge) }
+        MouseArea { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 12; height: 12; z: 96; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.RightEdge | Qt.BottomEdge) }
+        MouseArea { anchors.left: parent.left; anchors.bottom: parent.bottom; width: 12; height: 12; z: 96; cursorShape: Qt.SizeBDiagCursor; onPressed: win.startSystemResize(Qt.LeftEdge | Qt.BottomEdge) }
+    }
+
+    SignInWindow {
+        id: signInWindow
+        devToken: backend.appleDevToken
+        page: backend.appleAuthorizeUrl
+        onVisibleChanged: if (visible) backend.prepareAppleSignIn()
+        onAuthorized: function(token) { backend.completeAppleSignIn(backend.appleDevToken, token, "") }
+    }
+
+    MiniPlayerWindow {
+        id: miniPlayerWin
+        currentTrack: win.currentTrack
+        isPlaying: backend.isPlaying
+        positionMs: backend.positionMs
+        durationMs: backend.durationMs
+        shuffleEnabled: backend.shuffleEnabled
+        repeatMode: backend.repeatMode
+        onTogglePlayPause: backend.togglePlayPause()
+        onPreviousTrack: backend.previousTrack()
+        onNextTrack: backend.nextTrack()
+        onSeekTo: function(ms) { backend.seekTo(Math.round(ms)) }
+        onToggleFavorite: if (win.currentTrack.id) backend.toggleFavorite(win.currentTrack.id)
+        onToggleShuffle: backend.toggleShuffle()
+        onCycleRepeat: backend.cycleRepeat()
+        onOpenFullPlayer: { miniPlayerWin.visible = false; win.playerOpen = true; win.raise(); win.requestActivate() }
+    }
+}

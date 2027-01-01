@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/canto-core",
+    "crates/canto-audio",
+    "crates/canto-apple",
+    "crates/canto-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"
+tokio = { version = "1.44", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+directories = "6.0"
+rusqlite = { version = "0.34", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+walkdir = "2.5"
+lofty = "0.22"
+sha2 = "0.10"
+urlencoding = "2.1"
+base64 = "0.22"
+symphonia = { version = "0.5", features = ["all"] }
+cpal = "0.15"
+cxx = "1.0"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }
+souvlaki = "0.8"

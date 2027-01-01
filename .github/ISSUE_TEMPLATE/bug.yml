@@ -1,0 +1,18 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened?, description: What did you do, what did you expect, what came instead? }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Canto version, description: "Settings > About", placeholder: 0.1.0 }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Installed from, options: [AppImage, Arch package, Built from source] }
+    validations: { required: true }
+  - type: input
+    attributes: { label: System, placeholder: "Fedora 44, KDE Plasma 6.6 on Wayland, NVIDIA" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Output, description: "Start Canto in a terminal and paste what it prints. Remove anything private.", render: text }

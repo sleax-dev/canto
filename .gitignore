@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+*.qsb
+*.qm
+.DS_Store
+*.log
+.qmlls.ini
+/dist
+/build-appimage

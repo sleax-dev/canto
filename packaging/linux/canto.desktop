@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Canto
+GenericName=Music Player
+Comment=Apple Music and your own files
+Exec=canto %u
+Icon=canto
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Music;Player;
+StartupWMClass=canto
+MimeType=x-scheme-handler/music;x-scheme-handler/musics;x-scheme-handler/itmss;

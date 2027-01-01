@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Canto Link
+Comment=Opens Apple Music links in Canto and all others in your browser
+Exec=canto-link %u
+Icon=canto
+Terminal=false
+Type=Application
+NoDisplay=true
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
