@@ -107,10 +107,12 @@ window.__cantoFill = async function() {
 window.__cantoKeys = function(item, text) {
   var mk = window.__CANTO_MK, p = window.__cantoPlayback(), ext = p && p._currentPlayer && p._currentPlayer.extension, session = ext && ext.session;
   if (!mk || !mk.isPlaying || !session || !session.loadKeys) return;
-  var keys = (text.match(/#EXT-X-KEY:[^\\n]*/g) || []).map(function(line) {
+  var keys = item.__cantoKeys || (text.match(/#EXT-X-KEY:[^\\n]*/g) || []).map(function(line) {
     return { keyFormat: (/KEYFORMAT="(.*?)"/.exec(line) || [])[1] || "", dataUri: (/URI="(.*?)"/.exec(line) || [])[1] || "" };
   }).filter(function(k) { return k.dataUri; });
   if (!keys.length) return;
+  item.__cantoKeys = keys;
+  if (keys.some(function(k) { return session.mediaKeySessions && session.mediaKeySessions[k.dataUri]; })) return;
   session.loadKeys(keys, item).catch(function() {});
   setTimeout(function() { // not played after all
     var now = mk.nowPlayingItem, q = mk.queue, next = q && q.items && q.items[q.position + 1];
@@ -157,19 +159,21 @@ window.__cantoPrepare = async function(s) {
     if (ids.length > 12) delete known[ids[0]];
     known[s.id] = item;
     setTimeout(function() { delete known[s.id]; }, 240000); // the addresses in it do not live forever
-  } catch (_) {}
+  } catch (_) { window.__CANTO_REFUSED[s.id] = Date.now(); }
   window.__CANTO_PREPARING = false;
   var waiting = window.__CANTO_PREP_NEXT;
   window.__CANTO_PREP_NEXT = null;
   if (waiting) window.__cantoPrepare(waiting);
 };
 // Skipping twice or going back: these are ready too, once the playing song has what it needs
-window.__CANTO_NEAR = [];
+window.__CANTO_NEAR = []; window.__CANTO_REFUSED = {};
 setInterval(function() {
   var mk = window.__CANTO_MK;
   if (!mk || !mk.isPlaying || mk.currentPlaybackTime < 2) return;
   window.__cantoFill();
-  var s = window.__CANTO_PREPARING ? null : window.__CANTO_NEAR.filter(function(n) { return n && n.id && !window.__CANTO_PREP[n.id]; })[0];
+  // A song that was played gives its permission back; going back to it wants one again
+  window.__CANTO_NEAR.forEach(function(n) { var item = window.__CANTO_PREP[n.id]; if (item && item.__cantoKeys) window.__cantoKeys(item); });
+  var s = window.__CANTO_PREPARING ? null : window.__CANTO_NEAR.filter(function(n) { return n && n.id && !window.__CANTO_PREP[n.id] && !(Date.now() - window.__CANTO_REFUSED[n.id] < 300000); })[0];
   if (s) window.__cantoPrepare(s);
 }, 1000);
 // The song that was open when Canto was closed: ready, but silent
@@ -206,7 +210,7 @@ window.__cantoPlaySong = function(s, at) {
     var q = mk.queue, following = q && q.items && q.items[q.position + 1];
     if (restored && restored.id === String(s.id) && Math.abs(restored.at - (at || 0)) < 1.5) { window.__CANTO_WAY = "restored"; live(); await mk.play(); return; }
     // A prepared song joins the queue and is skipped to: a new queue would ask for its permission again
-    if (!wasRadio && !(at > 0) && mk.isPlaying && window.__CANTO_PREP[s.id] && !(following && following.id === String(s.id))) {
+    if (!wasRadio && !(at > 0) && window.__CANTO_HAS_QUEUE && mk.queue.items.length < 60 && [0, 4, 5, 10].indexOf(mk.playbackState) < 0 && window.__CANTO_PREP[s.id] && !(following && following.id === String(s.id))) {
       await mk.playNext({ items: [window.__CANTO_PREP[s.id]] }, true);
       if (!mine()) return;
       following = mk.queue.items[mk.queue.position + 1];

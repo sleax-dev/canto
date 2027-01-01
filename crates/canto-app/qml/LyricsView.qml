@@ -148,18 +148,48 @@ Item {
         return lines
     }
 
+    // While they load: lines where the lyrics will stand, the first one lit like the one being sung
+    Column {
+        id: bones
+        x: view.sidePadding; y: view.height * view.anchor
+        width: parent.width - view.sidePadding * 2
+        spacing: view.fontPx * 1.15
+        visible: !view.rows.length && !!view.lyrics.loading
+        opacity: 0
+        onVisibleChanged: if (!visible) opacity = 0
+        Accessible.name: qsTr("Loading lyrics…")
+        Repeater {
+            model: [0.78, 0.56, 0.86, 0.64, 0.44, 0.72, 0.58, 0.8]
+            Rectangle {
+                width: bones.width * modelData; height: view.fontPx * 0.72; radius: height / 3
+                visible: bones.y + y + height < view.height
+                color: Theme.alpha(view.textColor, index === 0 ? 0.30 : Math.max(0.05, 0.17 - index * 0.016))
+            }
+        }
+        // Lyrics that are there at once do not flash them
+        SequentialAnimation {
+            running: bones.visible
+            PauseAnimation { duration: 90 }
+            NumberAnimation { target: bones; property: "opacity"; to: 1; duration: 180; easing.type: Easing.OutCubic }
+            SequentialAnimation {
+                loops: view.reducedMotion ? 1 : Animation.Infinite
+                NumberAnimation { target: bones; property: "opacity"; to: view.reducedMotion ? 1 : 0.5; duration: 750; easing.type: Easing.InOutSine }
+                NumberAnimation { target: bones; property: "opacity"; to: 1; duration: 750; easing.type: Easing.InOutSine }
+            }
+        }
+    }
+
     Column {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 360)
         spacing: 12
-        visible: !view.rows.length
+        visible: !view.rows.length && !view.lyrics.loading
         SfIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 34; height: 34; name: "lyrics"; color: Theme.alpha(view.textColor, 0.35) }
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: view.lyrics.loading ? qsTr("Loading lyrics…")
-                : view.hasTrack ? qsTr("No lyrics for this song") : qsTr("Play a song to see its lyrics")
+            text: view.hasTrack ? qsTr("No lyrics for this song") : qsTr("Play a song to see its lyrics")
             font.family: Theme.fontFamily
             font.pixelSize: 15
             font.weight: Font.DemiBold

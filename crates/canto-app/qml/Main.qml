@@ -764,7 +764,7 @@ ApplicationWindow {
         volume: win.loudness
         eq: win.eqState
         nextSong: Theme.safeParseJson(backend.appleNextJson, null)
-        nearSongs: [win.queueTracks[1], win.historyTracks[0]].filter(function(t) { return t && t.source === "apple_music" && t.appleId }).map(win.songFacts)
+        nearSongs: [win.queueTracks[0], win.queueTracks[1], win.historyTracks[0]].filter(function(t) { return t && t.source === "apple_music" && t.appleId }).map(win.songFacts)
         Component.onCompleted: {
             var t = win.currentTrack // from the last time
             if (t.source === "apple_music" && t.appleId) restoredSong = { song: win.songFacts(t), at: backend.positionMs > 2000 ? backend.positionMs / 1000 : 0 }

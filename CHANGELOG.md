@@ -8,11 +8,13 @@
 
 **Better**
 
-- Jumping forwards and back in a song no longer waits for the network
-- The next but one and the previous song are ready too, and lyrics are there when a song begins
-- Uses about half the memory after a while, half the graphics memory for covers, and draws nothing while music is paused
-- Pages load faster: one lasting, compressed connection instead of a new one for every request
-- If the part that plays Apple Music ever crashes, it comes back and goes on at the same second
+- Skipping is instant: the next song, the one after and the previous one start in under a tenth of a second instead of half a second
+- So is jumping forwards and back in a song, which took 0.3 seconds
+- Lyrics of the next song are there when it begins; while others load, their place is shown
+- About half the memory after some browsing, a third of the graphics memory, and nothing is drawn while music is paused
+- Pages load faster, over one lasting and compressed connection
+- Artists without a photo show their cover across the whole width, without a frame around it
+- A player that has been open for hours renews itself while paused. If it ever crashes, it comes back and goes on at the same second
 - Covers and music in folders with `#`, `%` or `?` in their name are found
 
 ## 0.1.1

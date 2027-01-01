@@ -54,6 +54,7 @@ $p = Start-Process "$app\canto.exe" "--self-test" -PassThru -Wait -RedirectStand
 Get-Content "$out\self.txt", "$out\self-errors.txt"
 Check "self-test" ($p.ExitCode -eq 0)
 
+$python = (Get-Command python).Source
 # Without Qt's tools in reach: only what was installed may be used
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; Remove-Item Env:QT_* -ErrorAction SilentlyContinue; $env:QT_FORCE_STDERR_LOGGING = "1"
 $began = Get-Date; Start-Canto; $main = Window "Canto"
@@ -84,7 +85,7 @@ Start-Sleep 5; Check "open again after an update" ((Window "Canto") -ne [IntPtr]
 Start-Process "$app\canto.exe" "--quit"; Check "quits when asked" (Gone)
 
 # Apple's player with an account that does not exist: everything up to the account has to work
-python -c @"
+& $python -c @"
 import json,sqlite3,os
 c=sqlite3.connect(os.path.join(os.environ['CANTO_HOME'],'data','canto.db'))
 c.execute('insert or replace into kv(key,value) values(?,?)',('apple_session',json.dumps(dict(signedIn=True,storefront='tr',developerToken='',musicUserToken='x'*40,displayName=''))))
