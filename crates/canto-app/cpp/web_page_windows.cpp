@@ -8,7 +8,11 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 
+// Qt defines this for every compiler; Microsoft's header takes it for a sign of clang
+#pragma push_macro("__has_attribute")
+#undef __has_attribute
 #include <WebView2EnvironmentOptions.h>
+#pragma pop_macro("__has_attribute")
 #include <shlwapi.h>
 
 #include "canto_init.h"
@@ -28,14 +32,14 @@ struct Text {
 };
 
 HWND makeHost(HWND parent) {
-    static const ATOM kind = [] {
+    [[maybe_unused]] static const ATOM kind = [] {
         WNDCLASSW c = {};
         c.lpfnWndProc = DefWindowProcW;
         c.hInstance = GetModuleHandleW(nullptr);
         c.lpszClassName = L"CantoWebPage";
         return RegisterClassW(&c);
     }();
-    return CreateWindowExW(0, MAKEINTATOM(kind), L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 1, 1, parent,
+    return CreateWindowExW(0, L"CantoWebPage", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 1, 1, parent,
                            nullptr, GetModuleHandleW(nullptr), nullptr);
 }
 }
