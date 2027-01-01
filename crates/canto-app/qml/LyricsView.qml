@@ -44,6 +44,9 @@ Item {
             out.push({ dots: false, start: l.timeMs, end: l.endMs, line: l })
             prevEnd = Math.max(l.timeMs, l.endMs)
         }
+        // A row like the others, so it glides with them instead of jumping under the last lines
+        if (out.length && lyrics.songwriters && lyrics.songwriters.length)
+            out.push({ dots: false, start: Infinity, end: Infinity, credits: qsTr("Written by %1").arg(lyrics.songwriters.join(", ")) })
         return out
     }
     readonly property int current: {
@@ -75,6 +78,7 @@ Item {
         list.activeRow = current
         list.forceLayout()
         var idx = Math.max(0, current), item = list.itemAtIndex(idx)
+        if (!animated || !item) { settle.left = 8; settle.restart() }
         if (!item) {
             list.positionViewAtIndex(idx, ListView.Beginning)
             item = list.itemAtIndex(idx)
@@ -87,6 +91,22 @@ Item {
             var delta = before[k][1] - (row.y - list.contentY)
             row.glide(animated && !reducedMotion && Math.abs(delta) < view.height ? delta : 0,
                       Math.max(0, Math.min(8, row.rowIndex - idx + 1)) * 32)
+        }
+    }
+
+    // After a jump into the middle of a song the rows get their real heights over the next frames,
+    // which moves the sung line away from its place
+    Timer {
+        id: settle
+        property int left: 0
+        interval: 16
+        repeat: true
+        onTriggered: {
+            if (--left <= 0 || view.browsing || !view.synced) { stop(); return }
+            var idx = Math.max(0, view.current), item = list.itemAtIndex(idx)
+            if (!item) { list.positionViewAtIndex(idx, ListView.Beginning); return }
+            var want = item.y - view.height * view.anchor
+            if (Math.abs(list.contentY - want) > 0.5) list.contentY = want
         }
     }
 
@@ -170,7 +190,7 @@ Item {
             property real shift: 0
 
             width: list.width
-            height: modelData.dots ? (isActive ? view.fontPx * 1.9 : 0) : body.height + view.fontPx * (view.synced ? 0.82 : 0.35)
+            height: modelData.credits ? credits.height + view.fontPx : modelData.dots ? (isActive ? view.fontPx * 1.9 : 0) : body.height + view.fontPx * (view.synced ? 0.82 : 0.35)
             transform: Translate { y: row.shift }
 
             function glide(from, delay) {
@@ -192,6 +212,20 @@ Item {
                 anchors.margins: -view.fontPx * 0.28
                 radius: 10
                 color: Theme.alpha(view.textColor, row.hovered && view.synced ? 0.08 : 0)
+            }
+
+            Text {
+                id: credits
+                visible: !!modelData.credits
+                x: view.sidePadding
+                width: row.width - view.sidePadding * 2
+                topPadding: 18
+                text: modelData.credits || ""
+                font.family: Theme.fontFamily
+                font.pixelSize: Math.max(12, view.fontPx * 0.42)
+                font.weight: Font.Medium
+                color: Theme.alpha(view.textColor, 0.45)
+                wrapMode: Text.WordWrap
             }
 
             // Instrumental gap
@@ -216,7 +250,7 @@ Item {
 
             Item {
                 id: body
-                visible: !modelData.dots
+                visible: !modelData.dots && !modelData.credits
                 x: row.rightSide ? row.width - view.sidePadding - width : view.sidePadding
                 width: row.textWidth
                 height: words.visible ? words.height : plain.height
@@ -268,7 +302,7 @@ Item {
             MouseArea {
                 id: area
                 anchors.fill: body
-                enabled: view.synced && !modelData.dots
+                enabled: view.synced && !modelData.dots && !modelData.credits
                 hoverEnabled: true
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: {
@@ -317,19 +351,6 @@ Item {
                     }
                 }
             }
-        }
-
-        footer: Text {
-            visible: list.count > 0 && text.length > 0
-            x: view.sidePadding
-            width: list.width - view.sidePadding * 2
-            topPadding: 18
-            text: view.lyrics.songwriters && view.lyrics.songwriters.length ? qsTr("Written by %1").arg(view.lyrics.songwriters.join(", ")) : ""
-            font.family: Theme.fontFamily
-            font.pixelSize: Math.max(12, view.fontPx * 0.42)
-            font.weight: Font.Medium
-            color: Theme.alpha(view.textColor, 0.45)
-            wrapMode: Text.WordWrap
         }
     }
 

@@ -686,6 +686,10 @@ impl qobject::CantoBackend {
         let Ok(patch) = serde_json::from_str::<TrackMetadataPatch>(&patch_json.to_string()) else {
             return;
         };
+        // Tags are for files. What Apple says about its songs is not ours to change.
+        if self.as_ref().find_track(&patch.track_id).is_none_or(|t| t.source != TrackSource::Local) {
+            return;
+        }
         // Open album / playlist pages hold their own snapshot of the rows
         let album_page = patch_detail_rows(&self.active_album_detail_json().to_string(), &patch);
         self.as_mut().set_active_album_detail_json(QString::from(&album_page));

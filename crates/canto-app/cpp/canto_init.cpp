@@ -209,7 +209,7 @@ extern "C" void canto_pre_init() {
     }
     appendFlag("--autoplay-policy=no-user-gesture-required");
     appendFlag("--disable-blink-features=AutomationControlled");
-    appendFlag("--disable-features=ThirdPartyStoragePartitioning,TrackingProtection3pcd");
+    appendFlag("--disable-features=ThirdPartyStoragePartitioning,TrackingProtection3pcd,HardwareMediaKeyHandling");
     qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags.toUtf8());
 
     QtWebEngineQuick::initialize();

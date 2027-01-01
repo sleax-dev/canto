@@ -31,6 +31,9 @@
 - Switches, choices and equalizer faders look like those of macOS, in your highlight color
 - Signing in no longer hangs after the e-mail address: Apple's page waited for passkeys, which an app window does not have
 - Discord says "Listening to Canto"
+- The writers under the lyrics glide with the last lines instead of jumping beneath them, and lyrics opened in the middle of a song start at the right line
+- Title and artist can only be edited for your own files, no longer for Apple's songs
+- The desktop's media controls list Canto once
 - The sign-in window shows Apple's page unchanged, with its real address
 - The equalizer now works for Apple Music songs too, not only for local files
 - Signing out asks first, stops the music and returns to a clean start page

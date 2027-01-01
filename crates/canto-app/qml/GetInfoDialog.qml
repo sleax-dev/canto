@@ -139,7 +139,7 @@ Item {
                     anchors.margins: 2
                     spacing: 2
                     Repeater {
-                        model: infoOverlay.fromApple ? [[2, qsTr("Credits")], [0, qsTr("Details")], [1, qsTr("File and Audio")]] : [[0, qsTr("Details")], [1, qsTr("File and Audio")]]
+                        model: infoOverlay.fromApple ? [[2, qsTr("Credits")], [1, qsTr("Details")]] : [[0, qsTr("Edit Tags")], [1, qsTr("File and Audio")]]
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -284,12 +284,17 @@ Item {
                 spacing: 10
 
                 Repeater {
-                    model: [
-                        { k: qsTr("Source"), v: infoOverlay.track.source === "apple_music" ? qsTr("Apple Music catalog") : qsTr("Local file") },
+                    model: infoOverlay.fromApple ? [
+                        { k: qsTr("Album"), v: infoOverlay.track.album || "—" },
+                        { k: qsTr("Genre"), v: infoOverlay.track.genre || "—" },
+                        { k: qsTr("Year"), v: infoOverlay.track.year || "—" },
+                        { k: qsTr("Time"), v: Theme.formatTime(infoOverlay.track.durationMs || 0) },
+                        { k: qsTr("Audio Quality"), v: infoOverlay.track.qualityBadge || qsTr("Standard") }
+                    ] : [
                         { k: qsTr("Audio Quality"), v: infoOverlay.track.qualityBadge || qsTr("Standard") },
                         { k: qsTr("Time"), v: Theme.formatTime(infoOverlay.track.durationMs || 0) },
                         { k: qsTr("Track / Disc"), v: (infoOverlay.track.trackNumber || 1) + " / " + (infoOverlay.track.discNumber || 1) },
-                        { k: qsTr("Location / ID"), v: infoOverlay.track.filePath || infoOverlay.track.appleId || infoOverlay.track.id || "—" }
+                        { k: qsTr("Location"), v: infoOverlay.track.filePath || "—" }
                     ]
                     delegate: RowLayout {
                         Layout.fillWidth: true
@@ -322,8 +327,8 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Text {
-                    visible: !!(infoOverlay.track.filePath)
-                    text: qsTr("Changes are also written to the tags of the local file")
+                    visible: !!infoOverlay.track.filePath && infoOverlay.activeTab === 0
+                    text: qsTr("Saved inside the file itself, for when its title or artist is wrong.")
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     color: Theme.textTertiary

@@ -705,6 +705,10 @@
             <translation>Künye</translation>
         </message>
         <message>
+            <source>Edit Tags</source>
+            <translation>Etiketleri Düzenle</translation>
+        </message>
+        <message>
             <source>Song</source>
             <translation>Parça</translation>
         </message>
@@ -733,16 +737,12 @@
             <translation>Apple'da bu şarkının künyesi yok.</translation>
         </message>
         <message>
-            <source>Source</source>
-            <translation>Kaynak</translation>
+            <source>Location</source>
+            <translation>Konum</translation>
         </message>
         <message>
-            <source>Apple Music catalog</source>
-            <translation>Apple Music Kataloğu / Bulut</translation>
-        </message>
-        <message>
-            <source>Local file</source>
-            <translation>Yerel Hi-Res Dosya</translation>
+            <source>Saved inside the file itself, for when its title or artist is wrong.</source>
+            <translation>Adı ya da sanatçısı yanlış dosyaları düzeltmek için; dosyanın içine kaydedilir.</translation>
         </message>
         <message>
             <source>Audio Quality</source>
@@ -759,14 +759,6 @@
         <message>
             <source>Track / Disc</source>
             <translation>Parça / Disk</translation>
-        </message>
-        <message>
-            <source>Location / ID</source>
-            <translation>Konum / ID</translation>
-        </message>
-        <message>
-            <source>Changes are also written to the tags of the local file</source>
-            <translation>Değişiklikler yerel ses dosyasının etiketlerine de yazılır</translation>
         </message>
         <message>
             <source>Close</source>
