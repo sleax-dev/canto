@@ -457,12 +457,7 @@ impl qobject::CantoBackend {
     /// Copies music files into the offline folder, where they play without internet
     pub fn import_files(self: Pin<&mut Self>, urls: &QString) {
         let urls: Vec<String> = serde_json::from_str(&urls.to_string()).unwrap_or_default();
-        let sources: Vec<PathBuf> = urls
-            .iter()
-            .filter_map(|u| u.strip_prefix("file://"))
-            .filter_map(|p| urlencoding::decode(p).ok())
-            .map(|p| PathBuf::from(p.into_owned()))
-            .collect();
+        let sources: Vec<PathBuf> = urls.iter().filter_map(|u| file_path(u)).collect();
         if sources.is_empty() {
             return;
         }
@@ -487,8 +482,7 @@ impl qobject::CantoBackend {
 
     pub fn scan_folder(self: Pin<&mut Self>, path: &QString) {
         let raw = path.to_string();
-        let cleaned = raw.strip_prefix("file://").unwrap_or(&raw).to_string();
-        let dir = PathBuf::from(&cleaned);
+        let dir = file_path(&raw).unwrap_or_else(|| PathBuf::from(&raw));
         if !dir.exists() {
             self.set_status_message(QString::from("Folder not found"));
             return;
@@ -499,7 +493,7 @@ impl qobject::CantoBackend {
                 let _ = db.add_scan_folder(&dir);
                 db.artwork_cache_dir()
             } else {
-                PathBuf::from("/tmp/canto-art")
+                std::env::temp_dir().join("canto-art")
             }
         };
         let tx = self.rust().bg_tx.clone();

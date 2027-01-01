@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Window
+import com.sleax.canto
 
 // Apple's own sign-in page. Canto sees neither the address nor the password typed here, only the
 // token Apple hands to the page that opened it.

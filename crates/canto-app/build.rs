@@ -49,13 +49,46 @@ fn compile_shaders() {
     }
 }
 
+/// WebView2 from Microsoft's package, which WEBVIEW2_SDK points to, and what Explorer shows about the program
+#[cfg(windows)]
+fn windows_parts(builder: CxxQtBuilder) -> CxxQtBuilder {
+    println!("cargo:rerun-if-env-changed=WEBVIEW2_SDK");
+    println!("cargo:rerun-if-changed=../../packaging/windows/canto.ico");
+    let sdk =
+        std::env::var_os("WEBVIEW2_SDK").expect("WEBVIEW2_SDK: the unpacked NuGet package Microsoft.Web.WebView2");
+    let native = PathBuf::from(sdk).join("build/native");
+    println!("cargo:rustc-link-search=native={}", native.join("x64").display());
+    println!("cargo:rustc-link-lib=static=WebView2LoaderStatic");
+    for lib in ["advapi32", "dwmapi", "gdi32", "ole32", "shell32", "shlwapi", "user32", "version"] {
+        println!("cargo:rustc-link-lib={lib}");
+    }
+    winresource::WindowsResource::new()
+        // Qt looks for the icon of windows under this name
+        .set_icon_with_id("../../packaging/windows/canto.ico", "IDI_ICON1")
+        .set("ProductName", "Canto")
+        .set("FileDescription", "Canto")
+        .set("CompanyName", "Sleax")
+        .set("LegalCopyright", "MIT License")
+        .compile()
+        .expect("resources of canto.exe");
+    let builder = builder.cpp_files(["cpp/canto_windows.cpp", "cpp/web_page_windows.cpp", "cpp/web_page_windows.h"]);
+    // SAFETY: only adds an include path
+    unsafe {
+        builder.cc_builder(|cc| {
+            cc.include(native.join("include"));
+        })
+    }
+}
+
 fn main() {
     compile_shaders();
     compile_translations();
 
-    println!("cargo:rerun-if-changed=cpp/canto_init.h");
-    println!("cargo:rerun-if-changed=cpp/canto_init.cpp");
+    println!("cargo:rerun-if-changed=cpp");
     println!("cargo:rerun-if-changed=qml/resources.qrc");
+
+    // On Windows the page is written in C++ around WebView2 and has no file here
+    let web_page = (!cfg!(windows)).then_some("qml/WebPage.qml");
 
     // KDE compositor blur (optional): without it the window simply stays opaque
     let kwin_blur = Path::new("/usr/include/KF6/KWindowSystem/KWindowEffects").exists();
@@ -72,7 +105,6 @@ fn main() {
                 "qml/LinkText.qml",
                 "qml/Avatar.qml",
                 "qml/Tray.qml",
-                "qml/WebPage.qml",
                 "qml/Toggle.qml",
                 "qml/Segments.qml",
                 "qml/SongPanel.qml",
@@ -130,16 +162,20 @@ fn main() {
                 "qml/TopPickCard.qml",
                 "qml/TopPlayerBar.qml",
                 "qml/TrackTile.qml",
-            ]),
+            ])
+            .qml_files(web_page),
     )
     .qt_module("Network")
     .qt_module("Quick")
     .qt_module("QuickControls2")
-    .qt_module("WebEngineQuick")
     .qt_module("Widgets")
     .qrc("qml/resources.qrc")
     .cpp_file("cpp/canto_init.cpp")
     .files(["src/canto_bridge.rs"]);
+    #[cfg(windows)]
+    let builder = windows_parts(builder);
+    #[cfg(not(windows))]
+    let builder = builder.qt_module("WebEngineQuick");
 
     // SAFETY: only adds a define
     let builder = unsafe {

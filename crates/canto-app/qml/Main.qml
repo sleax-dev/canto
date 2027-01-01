@@ -779,7 +779,7 @@ ApplicationWindow {
         id: offlineDialog
         title: qsTr("Choose where added music is kept")
         onAccepted: {
-            settingsDialog.set("offlineFolder", decodeURIComponent(selectedFolder.toString().replace("file://", "")))
+            settingsDialog.set("offlineFolder", Theme.filePath(selectedFolder))
             backend.scanFolder(selectedFolder.toString())
         }
     }
@@ -1443,7 +1443,7 @@ ApplicationWindow {
             url: win.coverUrl
             title: win.coverTitle
             onCloseRequested: win.coverOpen = false
-            onSaveRequested: function(url) { coverDialog.big = url; coverDialog.currentFile = "file://" + StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString().replace("file://", "") + "/" + encodeURIComponent((win.coverTitle || "Canto").replace(/[\/\\:*?"<>|]/g, "-")) + ".jpg"; coverDialog.open() }
+            onSaveRequested: function(url) { coverDialog.big = url; coverDialog.currentFile = StandardPaths.writableLocation(StandardPaths.PicturesLocation) + "/" + encodeURIComponent((win.coverTitle || "Canto").replace(/[\/\\:*?"<>|]/g, "-")) + ".jpg"; coverDialog.open() }
         }
         PromptDialog {
             anchors.fill: parent
@@ -1508,10 +1508,12 @@ ApplicationWindow {
             open: win.drmOpen
             icon: "music"
             title: qsTr("One thing is missing")
-            body: qsTr("Apple protects full songs with Widevine, which Canto takes from an installed browser. Install Google Chrome, or play any protected video in Firefox once, then start Canto again. Until then you hear previews.")
-            primaryText: qsTr("Get Chrome")
+            readonly property bool windows: Qt.platform.os === "windows"
+            body: windows ? qsTr("Full songs need WebView2, a part of Windows that is missing on this computer. Install it from Microsoft, then start Canto again. Until then you hear previews.")
+                : qsTr("Apple protects full songs with Widevine, which Canto takes from an installed browser. Install Google Chrome, or play any protected video in Firefox once, then start Canto again. Until then you hear previews.")
+            primaryText: windows ? qsTr("Get WebView2") : qsTr("Get Chrome")
             secondaryText: qsTr("Later")
-            onAccepted: { win.drmOpen = false; Qt.openUrlExternally("https://www.google.com/chrome/") }
+            onAccepted: { win.drmOpen = false; Qt.openUrlExternally(windows ? "https://developer.microsoft.com/microsoft-edge/webview2/consumer/" : "https://www.google.com/chrome/") }
             onSecondary: win.drmOpen = false
         }
         PromptDialog {

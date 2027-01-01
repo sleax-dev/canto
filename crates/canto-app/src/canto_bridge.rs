@@ -433,9 +433,9 @@ use canto_apple::{
 };
 use canto_audio::LocalAudioEngine;
 use canto_core::{
-    copy_music_into, default_smart_playlists, scan_music_directory, write_track_tags, Album, AppSettings, AppleSession,
-    ArtistDetail, CatalogCharts, EqState, HomeShelf, LibraryDb, LyricsResult, PinnedItem, PlayerPrefs, Playlist,
-    PlaylistFolder, SmartPlaylist, Track, TrackMetadataPatch, TrackSource,
+    copy_music_into, default_smart_playlists, file_path, scan_music_directory, write_track_tags, Album, AppSettings,
+    AppleSession, ArtistDetail, CatalogCharts, EqState, HomeShelf, LibraryDb, LyricsResult, PinnedItem, PlayerPrefs,
+    Playlist, PlaylistFolder, SmartPlaylist, Track, TrackMetadataPatch, TrackSource,
 };
 
 fn runtime() -> &'static tokio::runtime::Runtime {

@@ -133,7 +133,7 @@ fn parse_local_track(path: &Path, ext: &str, artwork_cache_dir: &Path) -> Option
                 let _ = std::fs::write(&art_path, pic.data());
             }
             if art_path.exists() {
-                artwork_url = format!("file://{}", art_path.to_string_lossy());
+                artwork_url = crate::file_url(&art_path);
             }
         }
     }
@@ -144,7 +144,7 @@ fn parse_local_track(path: &Path, ext: &str, artwork_cache_dir: &Path) -> Option
             for candidate in ["cover.jpg", "cover.png", "folder.jpg", "front.jpg", "artwork.jpg"] {
                 let p = parent.join(candidate);
                 if p.exists() {
-                    artwork_url = format!("file://{}", p.to_string_lossy());
+                    artwork_url = crate::file_url(&p);
                     break;
                 }
             }

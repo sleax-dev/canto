@@ -143,8 +143,8 @@ impl qobject::CantoBackend {
             let old: (String, String) =
                 db.get_kv("own_profile").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
             let _ = db.set_kv("own_profile", &serde_json::json!([name, photo]).to_string());
-            if old.1 != photo {
-                db.remove_profile_photo(old.1.trim_start_matches("file://"));
+            if let Some(file) = file_path(&old.1).filter(|_| old.1 != photo) {
+                db.remove_profile_photo(&file);
             }
         }
         self.as_mut().refresh_profile();

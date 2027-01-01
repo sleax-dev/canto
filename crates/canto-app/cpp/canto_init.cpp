@@ -20,11 +20,13 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QWindow>
-#include <QtWebEngineQuick/QtWebEngineQuick>
 #include <vector>
 #ifdef _WIN32
 #include <process.h>
+#include <windows.h>
+#include <shellapi.h>
 #else
+#include <QtWebEngineQuick/QtWebEngineQuick>
 #include <unistd.h>
 #endif
 
@@ -75,37 +77,25 @@ static QString newestMatch(const QString &pattern) {
 
 // The command line as the system has it; Rust's main gets no argc and argv to pass on
 static QStringList arguments() {
+#ifdef _WIN32
+    int count = 0;
+    wchar_t **all = CommandLineToArgvW(GetCommandLineW(), &count);
+    QStringList out;
+    for (int i = 0; i < count; ++i) out << QString::fromWCharArray(all[i]);
+    LocalFree(all);
+#else
     QFile file(QStringLiteral("/proc/self/cmdline"));
     if (!file.open(QIODevice::ReadOnly)) return {QStringLiteral("canto")};
     QList<QByteArray> parts = file.readAll().split('\0');
     if (!parts.isEmpty() && parts.last().isEmpty()) parts.removeLast();
     QStringList out;
     for (const QByteArray &p : parts) out << QString::fromLocal8Bit(p);
+#endif
     return out.isEmpty() ? QStringList{QStringLiteral("canto")} : out;
 }
 
+#ifndef _WIN32
 static QString discoverWidevineCdmPath() {
-#ifdef _WIN32
-    const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
-    QStringList searchRoots = {
-        localAppData + "/Google/Chrome/User Data/WidevineCdm",
-        localAppData + "/Microsoft/Edge/User Data/WidevineCdm",
-        localAppData + "/BraveSoftware/Brave-Browser/User Data/WidevineCdm",
-        QCoreApplication::applicationDirPath() + "/WidevineCdm",
-    };
-    for (const QString &root : searchRoots) {
-        QDir dir(root);
-        if (!dir.exists()) continue;
-        const QStringList subdirs = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
-        for (const QString &ver : subdirs) {
-            const QString candidate = root + "/" + ver + "/_platform_specific/win_x64/widevinecdm.dll";
-            if (QFileInfo::exists(candidate)) {
-                return candidate;
-            }
-        }
-    }
-    return QString();
-#else
     // Canto does not ship Widevine; it uses the copy that an installed browser brought along.
     // A star stands for one folder name, such as a version or a browser profile.
     const QString tail = QStringLiteral("/_platform_specific/linux_x64/libwidevinecdm.so");
@@ -136,16 +126,31 @@ static QString discoverWidevineCdmPath() {
         if (!found.isEmpty()) return found;
     }
     return QString();
+}
+#endif
+
+QString canto_data_folder() {
+#ifdef _WIN32
+    wchar_t home[MAX_PATH]; // set from Rust, which the C library does not notice
+    const DWORD length = GetEnvironmentVariableW(L"CANTO_HOME", home, MAX_PATH);
+    if (length && length < MAX_PATH) return QDir::fromNativeSeparators(QString::fromWCharArray(home, int(length)));
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+#else
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
 #endif
 }
 
 extern "C" void canto_on_link(const char *url);
+
+// `canto --quit`, used by the setup program on Windows
+static const QByteArray QUIT = QByteArrayLiteral("canto:quit");
 
 static void openMessage(const QByteArray &msg) {
     // "<activation token>\n<link>", both may be empty
     const int nl = msg.indexOf('\n');
     if (nl < 0) return;
     const QByteArray token = msg.left(nl), link = msg.mid(nl + 1).trimmed();
+    if (link == QUIT) { QCoreApplication::quit(); return; }
     if (!link.isEmpty()) canto_on_link(link.constData());
     if (!token.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", token); // Wayland needs it to raise us
     for (QWindow *w : QGuiApplication::topLevelWindows()) {
@@ -162,9 +167,10 @@ static void openMessage(const QByteArray &msg) {
 // link to the running one and leaves. Returns true when this process should exit.
 static bool handOverToRunningInstance() {
     const QStringList args = QCoreApplication::arguments();
-    const QString link = args.value(1).startsWith(QLatin1String("--")) ? QString() : args.value(1);
+    const bool quit = args.value(1) == QLatin1String("--quit");
+    const QString link = quit ? QString::fromLatin1(QUIT) : args.value(1).startsWith(QLatin1String("--")) ? QString() : args.value(1);
     const QByteArray msg = qgetenv("XDG_ACTIVATION_TOKEN") + '\n' + link.toUtf8();
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const QString dir = canto_data_folder();
     const QString name = QStringLiteral("canto-")
         + QString::fromLatin1(QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
 
@@ -176,6 +182,7 @@ static bool handOverToRunningInstance() {
         running.disconnectFromServer();
         return true;
     }
+    if (quit) return true;
     auto *server = new QLocalServer(qApp);
     server->setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(name); // left behind by a crash
@@ -193,6 +200,9 @@ static bool handOverToRunningInstance() {
 }
 
 extern "C" void canto_pre_init() {
+#ifdef _WIN32
+    canto_windows_start();
+#else
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 
     QString flags = qEnvironmentVariable("QTWEBENGINE_CHROMIUM_FLAGS");
@@ -213,6 +223,7 @@ extern "C" void canto_pre_init() {
     qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags.toUtf8());
 
     QtWebEngineQuick::initialize();
+#endif
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 }
 
@@ -257,7 +268,12 @@ extern "C" void canto_create_application() {
     new QApplication(argc, argv.data()); // lives as long as the process
 }
 
-extern "C" int canto_exec() { return QCoreApplication::exec(); }
+extern "C" int canto_exec() {
+    const int code = QCoreApplication::exec();
+    // From now on a new start is on its own, instead of handing over to a program that is leaving
+    delete qApp->findChild<QLocalServer *>();
+    return code;
+}
 
 extern "C" void canto_post_app_init() {
     QCoreApplication::setApplicationName(QStringLiteral("Canto"));
@@ -265,6 +281,9 @@ extern "C" void canto_post_app_init() {
     QCoreApplication::setApplicationVersion(QStringLiteral(CANTO_VERSION));
     QGuiApplication::setDesktopFileName(QStringLiteral("canto"));
     if (handOverToRunningInstance()) _exit(0);
+#ifdef _WIN32
+    canto_windows_ready();
+#endif
     // The main window decides; closing the sign-in window must not end music playing in the tray
     QGuiApplication::setQuitOnLastWindowClosed(false);
 

@@ -13,13 +13,23 @@ pub enum OsMediaAction {
     Stop,
 }
 
+#[cfg(windows)]
+extern "C" {
+    fn canto_media_window() -> *mut std::ffi::c_void;
+}
+
 pub struct OsMediaBridge {
     controls: Option<MediaControls>,
 }
 
 impl OsMediaBridge {
     pub fn new(tx: Sender<OsMediaAction>) -> Self {
-        let config = PlatformConfig { dbus_name: "canto", display_name: "Canto", hwnd: None };
+        #[cfg(windows)]
+        // SAFETY: called on the interface thread while the application exists
+        let hwnd = Some(unsafe { canto_media_window() });
+        #[cfg(not(windows))]
+        let hwnd = None;
+        let config = PlatformConfig { dbus_name: "canto", display_name: "Canto", hwnd };
         let mut controls = match MediaControls::new(config) {
             Ok(c) => Some(c),
             Err(e) => {
@@ -49,6 +59,11 @@ impl OsMediaBridge {
     }
 
     pub fn update_metadata(&mut self, title: &str, artist: &str, album: &str, cover_url: &str, duration_ms: u64) {
+        // Windows wants the path of a local picture the way it writes paths itself
+        #[cfg(windows)]
+        let own = canto_core::file_path(cover_url).map(|p| format!("file://{}", p.display()));
+        #[cfg(windows)]
+        let cover_url = own.as_deref().unwrap_or(cover_url);
         if let Some(c) = self.controls.as_mut() {
             let _ = c.set_metadata(MediaMetadata {
                 title: Some(title),

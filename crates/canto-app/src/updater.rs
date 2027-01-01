@@ -1,5 +1,5 @@
-//! Finds new releases on GitHub. The AppImage replaces itself with a signed download; other
-//! installations belong to a package manager and are only told about the new version.
+//! Finds new releases on GitHub. The AppImage replaces itself with a signed download, an installed Canto on
+//! Windows runs the signed setup program when it is closed; other copies are only told about the new version.
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,12 @@ use serde::{Deserialize, Serialize};
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const FEED: &str = "https://api.github.com/repos/sleax-dev/canto/releases/latest";
+#[cfg(not(windows))]
 const ASSET: &str = "Canto-x86_64.AppImage";
+#[cfg(windows)]
+const ASSET: &str = "Canto-Setup-x86_64.exe";
+/// How a program file begins
+const PROGRAM: &[u8] = if cfg!(windows) { b"MZ" } else { b"\x7fELF" };
 /// The private half signs releases in CI; a file it did not sign is never started
 const PUBLIC_KEY: &str = include_str!("../../../packaging/canto.pub");
 
@@ -51,8 +56,25 @@ fn is_newer(other: &str, than: &str) -> bool {
     matches!((numbers(other), numbers(than)), (Some(a), Some(b)) if a > b)
 }
 
-/// The AppImage, when it may be replaced
+/// Where a new setup program waits until Canto is closed
+#[cfg(windows)]
+pub fn setup_file() -> PathBuf {
+    std::env::temp_dir().join(ASSET)
+}
+
+#[cfg(windows)]
+static SETUP_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+pub fn setup_ready() -> bool {
+    SETUP_READY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Where the download goes: the AppImage itself when it may be replaced, or the setup program of an installed copy
 fn own_file() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let file = std::env::current_exe().ok()?.with_file_name("unins000.exe").exists().then(setup_file)?;
+    #[cfg(not(windows))]
     let file = PathBuf::from(std::env::var_os("APPIMAGE")?);
     let probe = file.with_extension("part");
     std::fs::File::create(&probe).ok()?;
@@ -121,7 +143,10 @@ pub async fn install(update: &Update, progress: impl Fn(u8)) -> Result<()> {
         }
     }
     verify(&data, &signature, PUBLIC_KEY)?;
-    tokio::task::spawn_blocking(move || replace(&target, &data)).await?
+    tokio::task::spawn_blocking(move || replace(&target, &data)).await??;
+    #[cfg(windows)]
+    SETUP_READY.store(true, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
 }
 
 fn verify(data: &[u8], signature: &str, key: &str) -> Result<()> {
@@ -134,7 +159,7 @@ fn verify(data: &[u8], signature: &str, key: &str) -> Result<()> {
 }
 
 fn replace(target: &Path, data: &[u8]) -> Result<()> {
-    ensure!(data.starts_with(b"\x7fELF"), "the download is not a program");
+    ensure!(data.starts_with(PROGRAM), "the download is not a program");
     let part = target.with_extension("part");
     std::fs::write(&part, data)?;
     #[cfg(unix)]
@@ -204,8 +229,9 @@ mod tests {
         std::fs::write(&file, b"old").unwrap();
         assert!(replace(&file, b"<html>").is_err());
         assert_eq!(std::fs::read(&file).unwrap(), b"old");
-        replace(&file, b"\x7fELFnew").unwrap();
-        assert_eq!(std::fs::read(&file).unwrap(), b"\x7fELFnew");
+        let new = [PROGRAM, b"new"].concat();
+        replace(&file, &new).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), new);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }

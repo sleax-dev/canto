@@ -17,10 +17,15 @@ pub struct LibraryDb {
 
 impl LibraryDb {
     pub fn open_default() -> Result<Self> {
-        let dirs = ProjectDirs::from("com", "sleax", "canto")
-            .ok_or_else(|| anyhow::anyhow!("Cannot resolve XDG data/cache directories"))?;
-        let data_dir = dirs.data_dir().to_path_buf();
-        let cache_dir = dirs.cache_dir().to_path_buf();
+        // CANTO_HOME keeps a trial apart from the real library on every system
+        let (data_dir, cache_dir) = match std::env::var_os("CANTO_HOME").map(PathBuf::from) {
+            Some(home) => (home.join("data"), home.join("cache")),
+            None => {
+                let dirs = ProjectDirs::from("com", "sleax", "canto")
+                    .ok_or_else(|| anyhow::anyhow!("Cannot find the folders for data and cache"))?;
+                (dirs.data_dir().to_path_buf(), dirs.cache_dir().to_path_buf())
+            }
+        };
         std::fs::create_dir_all(&data_dir)?;
         std::fs::create_dir_all(cache_dir.join("artwork"))?;
 
@@ -524,8 +529,7 @@ impl LibraryDb {
 
     /// Removes a picture made by `new_profile_photo_path`, and nothing outside this library's folder:
     /// a copied database still names the files of the original.
-    pub fn remove_profile_photo(&self, photo: &str) {
-        let photo = Path::new(photo);
+    pub fn remove_profile_photo(&self, photo: &Path) {
         let ours = self.conn.path().and_then(|p| Path::new(p).parent()) == photo.parent()
             && photo.file_name().is_some_and(|n| n.to_string_lossy().starts_with("profile-"));
         if ours {
@@ -715,9 +719,9 @@ mod tests {
         }
         let conn = Connection::open(mine.join("canto.db")).unwrap();
         let db = LibraryDb { conn, cache_dir: PathBuf::new() };
-        db.remove_profile_photo(&other.join("profile-1.png").to_string_lossy());
+        db.remove_profile_photo(&other.join("profile-1.png"));
         assert!(other.join("profile-1.png").exists());
-        db.remove_profile_photo(&mine.join("profile-1.png").to_string_lossy());
+        db.remove_profile_photo(&mine.join("profile-1.png"));
         assert!(!mine.join("profile-1.png").exists());
         std::fs::remove_dir_all(root).unwrap();
     }

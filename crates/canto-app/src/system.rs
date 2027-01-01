@@ -53,7 +53,7 @@ pub fn set_autostart(on: bool) -> Result<()> {
 }
 
 /// A single downloaded file has no menu entry or icon yet; keep them pointing at it, also after it moved
-pub fn integrate_appimage() {
+pub fn integrate() {
     if std::env::var_os("APPIMAGE").is_none() {
         return;
     }

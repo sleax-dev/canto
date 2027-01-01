@@ -2,29 +2,48 @@ name: Windows
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  engine:
-    name: What the web engines can play
-    runs-on: windows-latest
+  setup:
+    name: Setup program
+    runs-on: windows-2025
+    env:
+      CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v7
-      - name: WebView2
-        run: packaging/windows/probe.ps1
       - uses: jurplel/install-qt-action@v4
         with:
-          version: "6.9.*"
+          version: "6.12.1"
           arch: win64_msvc2022_64
-          modules: qtwebengine qtwebchannel qtpositioning qtshadertools
+          modules: qtshadertools
           cache: true
-      - name: Qt WebEngine
-        continue-on-error: true
-        shell: pwsh
+      - uses: Swatinem/rust-cache@v2
+      - name: WebView2 headers
+        shell: bash
         run: |
-          $dll = Get-ChildItem "$env:QT_ROOT_DIR" -Recurse -Filter "Qt6WebEngineCore.dll" | Select-Object -First 1
-          "$($dll.FullName) $([math]::Round($dll.Length/1MB)) MB"
-          Get-ChildItem "$env:QT_ROOT_DIR" -Recurse -Filter "qt_lib_webenginecore*.pri" | ForEach-Object { Select-String -Path $_ -Pattern "proprietary|QT.webenginecore.enabled_features|disabled_features" | ForEach-Object Line }
-          Get-ChildItem "$env:QT_ROOT_DIR" -Recurse -Include "qtwebenginecore-config*.h" | ForEach-Object { Select-String -Path $_ -Pattern "proprietary" | ForEach-Object Line }
+          version=1.0.4443.33
+          curl -fsSL -o webview2.zip "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg"
+          echo "a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b  webview2.zip" | sha256sum -c -
+          7z x -y -owebview2 webview2.zip > /dev/null
+          echo "WEBVIEW2_SDK=$(cygpath -w "$PWD/webview2")" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked
+      - run: cargo test --release --workspace --locked
+      - name: Setup program
+        run: packaging/windows/package.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/Canto-Setup-x86_64.exe
+          retention-days: 7
+      - name: Install it, start it, update it, remove it
+        run: packaging/windows/try.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-pictures
+          path: dist/try
+          retention-days: 7

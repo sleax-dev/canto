@@ -1,6 +1,9 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 pub mod canto_bridge;
 pub mod discord_rpc;
 pub mod media_keys;
+#[cfg_attr(windows, path = "system_windows.rs")]
 pub mod system;
 pub mod updater;
 
@@ -34,6 +37,7 @@ fn prepare_self_test() -> bool {
     for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         std::env::set_var(name, dir.join(name));
     }
+    std::env::set_var("CANTO_HOME", dir.join("home"));
     std::env::remove_var("APPIMAGE"); // leaves the menu of the system alone
     true
 }
@@ -58,7 +62,7 @@ fn main() {
         canto_post_app_init();
     }
 
-    system::integrate_appimage();
+    system::integrate();
     // Before anything is drawn, so the first frame is in the right language
     let settings = canto_core::LibraryDb::open_default().map(|db| db.load_settings()).unwrap_or_default();
     apply_language(&settings.language);
@@ -82,5 +86,8 @@ fn main() {
         unsafe { canto_finish_self_test() };
     }
     // SAFETY: the application exists
-    std::process::exit(unsafe { canto_exec() });
+    let code = unsafe { canto_exec() };
+    #[cfg(windows)]
+    system::after_exit();
+    std::process::exit(code);
 }

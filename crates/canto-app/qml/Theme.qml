@@ -148,6 +148,10 @@ QtObject {
         return mins + ":" + (secs < 10 ? "0" + secs : secs)
     }
 
+    // Paths of this computer and addresses of files; Windows begins them with a drive
+    function fileUrl(path) { return "file://" + (path[0] === "/" ? path : "/" + path.replace(/\\/g, "/")) }
+    function filePath(url) { return decodeURIComponent(url.toString().replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, "")) }
+
     function safeParseJson(str, fallback) {
         try {
             if (!str || str.length === 0) return fallback

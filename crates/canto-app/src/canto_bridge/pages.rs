@@ -207,11 +207,10 @@ impl qobject::CantoBackend {
     /// The cover in the best size Apple has, written to the file the user chose
     pub fn save_cover(self: Pin<&mut Self>, url: &QString, file: &QString) {
         let (url, file) = (url.to_string(), file.to_string());
-        let file = file.strip_prefix("file://").unwrap_or(&file);
-        let Ok(file) = urlencoding::decode(file).map(|f| PathBuf::from(f.into_owned())) else { return };
+        let Some(file) = file_path(&file) else { return };
         let tx = self.rust().bg_tx.clone();
         runtime().spawn(async move {
-            let picture = match url.strip_prefix("file://") {
+            let picture = match file_path(&url) {
                 Some(path) => std::fs::read(path).map_err(anyhow::Error::from),
                 None => AppleMusicClient::new().download_preview_bytes(&url).await,
             };

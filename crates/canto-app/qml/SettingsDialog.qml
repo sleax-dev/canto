@@ -152,7 +152,7 @@ Item {
                         // Stored small and square, so a huge picture costs nothing later
                         crop.grabToImage(function(shot) {
                             var path = dlg.backend.newProfilePhotoPath()
-                            if (path && shot.saveToFile(path)) { dlg.backend.saveProfile(name, "file://" + path); account.photo = "file://" + path }
+                            if (path && shot.saveToFile(path)) { account.photo = Theme.fileUrl(path); dlg.backend.saveProfile(name, account.photo) }
                         }, Qt.size(256, 256))
                     }
 
