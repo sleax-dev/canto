@@ -6,6 +6,7 @@ Item {
     property Item backdropSource: null
     property string mode: "lyrics" // "lyrics" | "queue" | "song"
     property string queueTitle: ""
+    property bool audible: true // the words wait for the sound
     property real durationMs: 0
     property var credits: ({})
     property bool signedIn: false
@@ -47,7 +48,7 @@ Item {
         active: panel.visible && visible
         lyrics: panel.lyricsData
         positionMs: panel.positionMs
-        isPlaying: panel.isPlaying
+        isPlaying: panel.isPlaying && panel.audible
         hasTrack: !!panel.currentTrack.title
         reducedMotion: panel.reducedMotion
         timingValid: !panel.previewing

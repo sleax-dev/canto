@@ -901,6 +901,10 @@
             <translation>Son Eklenenler</translation>
         </message>
         <message>
+            <source>Cover size</source>
+            <translation>Kapak boyu</translation>
+        </message>
+        <message>
             <source>Title</source>
             <translation>Ad</translation>
         </message>
@@ -915,6 +919,18 @@
         <message>
             <source>Year</source>
             <translation>Yıl</translation>
+        </message>
+        <message>
+            <source>Color</source>
+            <translation>Renk</translation>
+        </message>
+        <message>
+            <source>Grid</source>
+            <translation>Izgara</translation>
+        </message>
+        <message>
+            <source>Wall</source>
+            <translation>Duvar</translation>
         </message>
         <message>
             <source>Add Files</source>
@@ -935,6 +951,14 @@
         <message>
             <source>Choose Music Folder</source>
             <translation>Müzik Klasörü Seç</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>Çal</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Diğer</translation>
         </message>
     </context>
     <context>

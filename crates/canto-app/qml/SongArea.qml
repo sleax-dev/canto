@@ -11,6 +11,7 @@ MouseArea {
     signal menuRequested(real gx, real gy)
 
     hoverEnabled: true
+    onContainsMouseChanged: if (song) Nav.hoverSong(song, containsMouse)
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
     onPressed: function(m) {

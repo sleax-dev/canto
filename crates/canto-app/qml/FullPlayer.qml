@@ -46,6 +46,7 @@ Item {
     property string look: "cover" // "cover", "immersive" or "vinyl"
     signal lookPicked(string look)
     property string queueTitle: ""
+    property bool audible: true // the words wait for the sound
     readonly property bool immersive: look === "immersive" && !!currentTrack.artworkUrl && GraphicsInfo.api !== GraphicsInfo.Software
 
     visible: opacity > 0.01
@@ -313,7 +314,7 @@ Item {
             active: overlay.open && overlay.showLyrics
             lyrics: overlay.lyricsData
             positionMs: overlay.positionMs
-            isPlaying: overlay.isPlaying
+            isPlaying: overlay.isPlaying && overlay.audible
             hasTrack: !!overlay.currentTrack.title
             reducedMotion: overlay.reducedMotion
             timingValid: !overlay.previewing

@@ -23,12 +23,17 @@
 - Search and sort inside playlists, albums and your songs; click a column to sort
 - Home greets you with what you played last, and search remembers what you looked for
 - The newest release on artist pages; covers in full size, to look at or to save
+- Albums as a wall of covers without gaps, in any size, also sorted by color
 - A narrow sidebar, and a window that takes the color of the playing song
 - Choose the highlight color, the keyboard shortcuts, and whether the player is at the top or floats at the bottom
 
 **Better**
 
 - Switches, choices and equalizer faders look like those of macOS, in your highlight color
+- Songs start about twice as fast, the next one in half a second, and songs that end by themselves join without a gap
+- A song goes on at the second where it was left, without jumping to the start first
+- The light on the lyrics waits for the sound, also after a click on a line
+- Skipping very fast can no longer leave another song playing than the one shown
 - Signing in no longer hangs after the e-mail address: Apple's page waited for passkeys, which an app window does not have
 - Discord says "Listening to Canto"
 - The writers under the lyrics glide with the last lines instead of jumping beneath them, and lyrics opened in the middle of a song start at the right line

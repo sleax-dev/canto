@@ -70,6 +70,7 @@ impl qobject::CantoBackend {
                 self.as_mut().rust_mut().restored_not_started = true;
                 self.as_mut().set_status_message(QString::from("The audio file could not be played"));
             }
+            self.as_mut().set_audible(playing && pos > 0);
             if playing {
                 self.as_mut().set_position_ms(pos);
                 if dur > 0 {

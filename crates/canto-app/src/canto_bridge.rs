@@ -38,6 +38,10 @@ pub mod qobject {
         #[qproperty(QString, apple_user_token, cxx_name = "appleUserToken")]
         #[qproperty(QString, apple_authorize_url, cxx_name = "appleAuthorizeUrl")]
         #[qproperty(QString, apple_command_json, cxx_name = "appleCommandJson")]
+        /// The song Apple's player should have ready, or "null"
+        #[qproperty(QString, apple_next_json, cxx_name = "appleNextJson")]
+        /// Sound is really coming out; `isPlaying` is already true while a song still loads
+        #[qproperty(bool, audible)]
         #[qproperty(QString, status_message, cxx_name = "statusMessage")]
         #[qproperty(QString, active_audio_badge, cxx_name = "activeAudioBadge")]
         #[qproperty(i32, local_track_count, cxx_name = "localTrackCount")]
@@ -360,7 +364,16 @@ pub mod qobject {
 
         #[qinvokable]
         #[cxx_name = "reportApplePlaybackState"]
-        fn report_apple_playback_state(self: Pin<&mut Self>, playing: bool, pos_ms: i64, dur_ms: i64);
+        fn report_apple_playback_state(self: Pin<&mut Self>, playing: bool, pos_ms: i64, dur_ms: i64, audible: bool);
+
+        #[qinvokable]
+        #[cxx_name = "reportAppleAdvanced"]
+        fn report_apple_advanced(self: Pin<&mut Self>, id: &QString);
+
+        /// The sleep timer's "at the end of this song", on or off
+        #[qinvokable]
+        #[cxx_name = "stopAfterThisSong"]
+        fn stop_after_this_song(self: Pin<&mut Self>, on: bool);
 
         #[qinvokable]
         #[cxx_name = "reportAppleTrackEnded"]
@@ -769,6 +782,8 @@ pub struct CantoBackendRust {
     apple_user_token: QString,
     apple_authorize_url: QString,
     apple_command_json: QString,
+    apple_next_json: QString,
+    audible: bool,
     status_message: QString,
     active_audio_badge: QString,
     local_track_count: i32,
@@ -795,8 +810,10 @@ pub struct CantoBackendRust {
     apple_profile: (String, String),
     /// Joining a friend: when their song started (unix seconds)
     join_start: Option<u64>,
-    /// Continue here once the player runs (after a restart)
-    resume_at: Option<i64>,
+    /// Where the next song to start begins; used up by it
+    start_at: i64,
+    /// Apple's player has already moved on to the song that is being shown
+    already_playing: bool,
     saved_at_ms: u64,
     checked_leftovers: bool,
     started: u64,
@@ -1009,6 +1026,8 @@ impl Default for CantoBackendRust {
             apple_user_token: QString::from(&apple_session.music_user_token),
             apple_authorize_url: QString::from(""),
             apple_command_json: QString::from("{}"),
+            apple_next_json: QString::from("null"),
+            audible: false,
             status_message: QString::from(""),
             active_audio_badge: QString::from("Rust Hi-Res Audio"),
             local_track_count: local_count,
@@ -1042,7 +1061,8 @@ impl Default for CantoBackendRust {
             stop_after_song: false,
             apple_profile: Default::default(),
             join_start: None,
-            resume_at: None,
+            start_at: 0,
+            already_playing: false,
             saved_at_ms: 0,
             checked_leftovers: false,
             started: unix_ms(),
@@ -1080,6 +1100,14 @@ impl Default for CantoBackendRust {
             media_rx,
         }
     }
+}
+
+/// What Apple's player needs to start a song without asking the catalog first
+fn song_facts(t: &Track) -> serde_json::Value {
+    serde_json::json!({
+        "id": t.apple_id, "title": t.title, "artist": t.artist, "album": t.album,
+        "ms": t.duration_ms, "art": t.artwork_url, "explicit": t.is_explicit,
+    })
 }
 
 /// The queue after the playing song: first what the user added, then the album or list, then Autoplay

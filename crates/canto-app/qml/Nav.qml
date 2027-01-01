@@ -25,6 +25,13 @@ QtObject {
 
     // The pointer rests on a card or a row: its page is probably next
     signal likelyNext(var item)
+    signal likelySong(var track)
+    property var restingSong: null
+    property Timer songRest: Timer { interval: 350; onTriggered: if (Nav.restingSong) Nav.likelySong(Nav.restingSong) }
+    function hoverSong(track, on) {
+        if (on) { restingSong = track; songRest.restart() }
+        else if (restingSong === track) { restingSong = null; songRest.stop() }
+    }
     property var resting: null
     property Timer rest: Timer { interval: 110; onTriggered: if (Nav.resting) Nav.likelyNext(Nav.resting) }
     function hover(item, on) {

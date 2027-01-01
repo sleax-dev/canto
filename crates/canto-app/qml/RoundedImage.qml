@@ -16,6 +16,8 @@ Item {
         var px = Math.max(width, height) * Screen.devicePixelRatio
         return px <= 0 ? 0 : px <= 120 ? 120 : px <= 300 ? 300 : px <= 450 ? 450 : px <= 640 ? 600 : 1000
     }
+    readonly property string address: pixels ? String(source).replace("/600x600bb.", "/" + pixels + "x" + pixels + "bb.") : ""
+    onAddressChanged: img.tries = 0
     onWantedChanged: if (wanted > pixels) pixels = wanted
     Component.onCompleted: pixels = wanted
 
@@ -24,11 +26,23 @@ Item {
     Image {
         id: img
         anchors.fill: parent
-        source: rImg.pixels ? String(rImg.source).replace("/600x600bb.", "/" + rImg.pixels + "x" + rImg.pixels + "bb.") : ""
+        source: rImg.address
         sourceSize: rImg.pixels ? Qt.size(rImg.pixels, rImg.pixels) : undefined
         fillMode: Image.PreserveAspectCrop
         asynchronous: rImg.asynchronous
         smooth: true
+        // A connection that broke must not leave a hole in the page
+        property int tries: 0
+        onStatusChanged: if (status === Image.Error && tries < 3 && /^https/.test(source)) again.start()
+    }
+    Timer {
+        id: again
+        interval: 700 * (img.tries + 1)
+        onTriggered: {
+            img.tries++
+            img.source = ""
+            img.source = Qt.binding(function() { return rImg.address })
+        }
     }
 
     ShaderEffectSource {

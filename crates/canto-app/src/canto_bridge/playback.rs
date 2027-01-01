@@ -62,6 +62,7 @@ impl qobject::CantoBackend {
         };
         self.as_mut().set_queue_json(QString::from(&q_json));
         self.as_mut().set_history_json(QString::from(&h_json));
+        self.announce_next();
     }
 
     /// Official Apple Music TTML first, then LRCLIB / local .lrc. Results are tagged with
@@ -107,7 +108,9 @@ impl qobject::CantoBackend {
 
     pub(super) fn start_playing_track(mut self: Pin<&mut Self>, track: Track) {
         self.as_mut().rust_mut().join_start = None;
-        self.as_mut().rust_mut().resume_at = None;
+        let at = std::mem::take(&mut self.as_mut().rust_mut().start_at);
+        let already_playing = std::mem::take(&mut self.as_mut().rust_mut().already_playing);
+        self.as_mut().set_audible(already_playing);
         let prev = self.rust().current_track.clone();
         if let Some(p) = prev {
             let mut rust = self.as_mut().rust_mut();
@@ -162,20 +165,18 @@ impl qobject::CantoBackend {
         if is_apple && signed_in {
             self.rust().audio.stop();
             let badge = track.quality_badge.clone();
-            let apple_id = track.apple_id.clone();
+            let song = song_facts(&track);
             self.as_mut().rust_mut().current_track = Some(track);
             self.as_mut().set_playback_engine(QString::from("apple"));
             self.as_mut().set_current_track_json(QString::from(&track_json));
             self.as_mut().set_active_audio_badge(QString::from(&badge));
             self.as_mut().set_duration_ms(dur_ms);
-            self.as_mut().set_position_ms(0);
+            self.as_mut().set_position_ms(at);
             self.as_mut().set_is_playing(true);
 
-            if let Some(aid) = apple_id {
-                self.as_mut().emit_apple_cmd(serde_json::json!({
-                    "action": "playSong",
-                    "id": aid
-                }));
+            if !already_playing && !song["id"].is_null() {
+                let order = serde_json::json!({ "action": "playSong", "id": song["id"], "song": song, "at": at as f64 / 1000.0 });
+                self.as_mut().emit_apple_cmd(order);
             }
         } else if is_apple {
             // Instant 30s Apple Music AAC preview via pure-Rust symphonia + 10-band EQ when not signed in!
@@ -225,6 +226,9 @@ impl qobject::CantoBackend {
             self.as_mut().set_duration_ms(dur_ms);
             self.as_mut().set_position_ms(0);
             self.as_mut().set_is_playing(true);
+            if at > 0 {
+                self.as_mut().seek_to(at);
+            }
         }
 
         self.as_mut().refresh_queue_props();
@@ -328,7 +332,7 @@ impl qobject::CantoBackend {
         self.as_mut().rust_mut().restored_not_started = true;
         self.as_mut().rust_mut().media_bridge.update_playback(false);
         if *self.as_ref().stop_after_song() {
-            self.as_mut().set_stop_after_song(false);
+            self.stop_after_this_song(false);
             return;
         }
         let repeat = *self.as_ref().repeat_mode();
@@ -439,14 +443,8 @@ impl qobject::CantoBackend {
         if self.rust().restored_not_started {
             if let Some(t) = self.rust().current_track.clone() {
                 let at = *self.as_ref().position_ms();
+                self.as_mut().rust_mut().start_at = if at > 2000 { at } else { 0 };
                 self.as_mut().start_playing_track(t);
-                if at > 2000 {
-                    if self.as_ref().playback_engine().to_string() == "apple" {
-                        self.as_mut().rust_mut().resume_at = Some(at);
-                    } else {
-                        self.seek_to(at);
-                    }
-                }
                 return;
             }
         }
@@ -550,6 +548,7 @@ impl qobject::CantoBackend {
         } else {
             self.rust().audio.seek_ms(clamped as u64);
         }
+        self.as_mut().set_audible(false);
         self.as_mut().set_position_ms(clamped);
         let playing = *self.as_ref().is_playing();
         let dur = *self.as_ref().duration_ms() as u64;
@@ -594,6 +593,7 @@ impl qobject::CantoBackend {
     pub fn cycle_repeat(mut self: Pin<&mut Self>) {
         let next = (*self.as_ref().repeat_mode() + 1) % 3;
         self.as_mut().set_repeat_mode(next);
+        self.as_mut().announce_next();
         self.save_prefs();
     }
 
@@ -869,12 +869,58 @@ impl qobject::CantoBackend {
         self.as_mut().fetch_lyrics(&track);
     }
 
-    pub fn report_apple_playback_state(mut self: Pin<&mut Self>, playing: bool, pos_ms: i64, dur_ms: i64) {
+    /// Apple's player went on to the song it had ready. Canto follows without giving an order.
+    pub fn report_apple_advanced(mut self: Pin<&mut Self>, id: &QString) {
+        let id = id.to_string();
+        if self.as_ref().playback_engine().to_string() != "apple" {
+            return;
+        }
+        let expected = self.upcoming().is_some_and(|t| t.apple_id.as_deref() == Some(id.as_str()));
+        self.as_mut().rust_mut().already_playing = expected;
+        self.as_mut().next_track();
+        self.rust_mut().already_playing = false;
+    }
+
+    /// The song `next_track` would choose, if it is clear already
+    fn upcoming(&self) -> Option<Track> {
+        let r = self.rust();
+        if *self.stop_after_song() || *self.repeat_mode() == 2 || r.radio_active {
+            return None;
+        }
+        match r.queue.get(r.queue_index + 1) {
+            Some(t) => Some(t.clone()),
+            None if *self.repeat_mode() == 1 => r.queue.first().cloned(),
+            None => None,
+        }
+    }
+
+    /// Lets Apple's player get the following song ready
+    pub(super) fn announce_next(self: Pin<&mut Self>) {
+        let next = self.upcoming().filter(|t| t.source == TrackSource::AppleMusic && t.apple_id.is_some());
+        let json = next.map_or("null".to_string(), |t| song_facts(&t).to_string());
+        if self.apple_next_json().to_string() != json {
+            self.set_apple_next_json(QString::from(&json));
+        }
+    }
+
+    pub fn stop_after_this_song(mut self: Pin<&mut Self>, on: bool) {
+        self.as_mut().set_stop_after_song(on);
+        self.announce_next();
+    }
+
+    pub fn report_apple_playback_state(
+        mut self: Pin<&mut Self>,
+        playing: bool,
+        pos_ms: i64,
+        dur_ms: i64,
+        audible: bool,
+    ) {
         // The idle player reports second 0 at start; that must not replace where the song was left
         if self.as_ref().playback_engine().to_string() != "apple" || self.rust().restored_not_started {
             return;
         }
         self.as_mut().set_is_playing(playing);
+        self.as_mut().set_audible(audible);
         self.as_mut().set_position_ms(pos_ms.max(0));
         if dur_ms > 0 {
             self.as_mut().set_duration_ms(dur_ms);
@@ -882,11 +928,6 @@ impl qobject::CantoBackend {
         if playing {
             self.as_mut().maybe_trigger_scrobble(pos_ms, dur_ms);
             if dur_ms > 0 && pos_ms > 0 {
-                if let Some(at) = self.as_mut().rust_mut().resume_at.take() {
-                    if at + 3000 < dur_ms {
-                        self.as_mut().seek_to(at);
-                    }
-                }
                 if let Some(start) = self.as_mut().rust_mut().join_start.take() {
                     let at = unix_ms() as i64 - start as i64 * 1000;
                     // Their song may be over by now; then it simply plays from the beginning

@@ -158,7 +158,7 @@ ApplicationWindow {
             win.sleepAt = 0
         }
     }
-    function startSleep(minutes) { clock = Date.now(); backend.stopAfterSong = minutes < 0; sleepAt = minutes > 0 ? clock + minutes * 60000 : 0 }
+    function startSleep(minutes) { clock = Date.now(); backend.stopAfterThisSong(minutes < 0); sleepAt = minutes > 0 ? clock + minutes * 60000 : 0 }
     function openSleepMenu(gx, gy) {
         var items = [15, 30, 45, 60, 90].map(function(m) { return { label: qsTr("%n minute(s)", "", m), icon: "clock", action: "sleep:" + m } })
         items.push({ label: qsTr("At the end of this song"), icon: "music", action: "sleep:-1" })
@@ -269,6 +269,9 @@ ApplicationWindow {
     property bool explicitShown: false
     property string linkSongId: ""
     property string pageKey: ""
+    function songFacts(t) { return { id: t.appleId, title: t.title, artist: t.artist, album: t.album, ms: t.durationMs, art: t.artworkUrl, explicit: !!t.isExplicit } }
+    // The pointer rests on a song: most likely the next click
+    Connections { target: Nav; function onLikelySong(t) { if (win.signedIn && t.source === "apple_music" && t.appleId && t.id !== win.currentTrack.id) hiddenMusicKit.prepare(win.songFacts(t)) } }
     readonly property bool previewing: backend.activeAudioBadge.indexOf("Preview") === 0
     function togglePanel(name) { if (sidePanel !== name && needsAccountFor(currentTrack)) return; sidePanel = sidePanel === name ? "" : name }
 
@@ -760,9 +763,13 @@ ApplicationWindow {
         commandJson: backend.appleCommandJson
         volume: win.loudness
         eq: win.eqState
-        onPlaybackStateReported: function(playing, posMs, durMs) {
-            backend.reportApplePlaybackState(playing, posMs, durMs)
+        nextSong: Theme.safeParseJson(backend.appleNextJson, null)
+        Component.onCompleted: {
+            var t = win.currentTrack // from the last time
+            if (t.source === "apple_music" && t.appleId) restoredSong = { song: win.songFacts(t), at: backend.positionMs > 2000 ? backend.positionMs / 1000 : 0 }
         }
+        onPlaybackStateReported: function(playing, posMs, durMs, audible) { backend.reportApplePlaybackState(playing, posMs, durMs, audible) }
+        onAdvanced: function(id) { backend.reportAppleAdvanced(id) }
         onTrackEnded: backend.reportAppleTrackEnded()
         onRadioItem: function(id, title, artist, artwork) { backend.reportRadioItem(id, title, artist, artwork) }
         onPlaybackError: function(msg) { backend.reportApplePlaybackError(msg) }
@@ -948,6 +955,10 @@ ApplicationWindow {
                     visible: ["recent", "albums", "local"].indexOf(win.activeRoute) >= 0 && win.detailMode === ""
                     localOnly: win.activeRoute === "local"
                     byTitle: win.activeRoute === "albums"
+                    wall: win.appSettings.albumsView === "wall"
+                    wallSize: win.appSettings.wallSize || 140
+                    onViewPicked: function(v) { settingsDialog.set("albumsView", v) }
+                    onWallSizePicked: function(px) { settingsDialog.set("wallSize", px) }
                     albums: win.allAlbums
                     onOpenAlbum: function(alb) { win.openAlbumView(alb) }
                     onPlayAlbum: function(alb) { backend.playCatalogAlbum(JSON.stringify(alb), false) }
@@ -1284,6 +1295,7 @@ ApplicationWindow {
             currentTrack: win.currentTrack
             lyricsData: win.lyricsData
             positionMs: backend.positionMs
+            audible: backend.audible
             isPlaying: backend.isPlaying
             previewing: win.previewing
             reducedMotion: backend.reducedMotion
@@ -1313,6 +1325,7 @@ ApplicationWindow {
             }
             open: win.playerOpen
             look: win.appSettings.playerStyle || "cover"
+            audible: backend.audible
             onLookPicked: function(v) { settingsDialog.set("playerStyle", v) }
             queueTitle: backend.queueTitle
             reducedMotion: backend.reducedMotion

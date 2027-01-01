@@ -57,7 +57,194 @@ window.__cantoEq = function(next) {
   g.pre.gain.setTargetAtTime(Math.pow(10, -top / 20), now, 0.03); // room for the raised bands, so nothing clips
 };'
 
-    signal playbackStateReported(bool playing, real posMs, real durMs)
+    // Starting songs. MusicKit is fast when it is told in time what comes: a prepared song starts in half a
+    // second instead of 1.2, and one that follows in its own queue joins without any silence.
+    readonly property string engineScript: '
+window.__CANTO_NEXT = null; window.__CANTO_ADV = ""; window.__CANTO_WANT = false; window.__CANTO_PREP = {};
+// The certificate for protected playback is the same every time, but must not be cached by the browser.
+// Asked for once at the start, it is there when the first song needs it.
+(function() {
+  var url = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/widevineCert", real = window.fetch, kept = null;
+  window.__cantoCertificate = function() {
+    if (!kept) kept = real.call(window, url).then(function(r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(function() { kept = null; return null; });
+    return kept;
+  };
+  window.fetch = function(what) {
+    var args = arguments, address = String(what && what.url || what);
+    if (!kept || address.split("?")[0] !== url) return real.apply(window, args);
+    return kept.then(function(bytes) { return bytes ? new Response(bytes.slice(0), { status: 200 }) : real.apply(window, args); });
+  };
+})();
+// The list of pieces of a prepared song, into the cache of the browser
+window.__cantoWarm = function(item) {
+  var found = (item && item.assets || []).filter(function(a) { return String(a.flavor).indexOf("28:") === 0; })[0];
+  return found && found.URL ? fetch(found.URL).then(function(r) { return r.text(); }).catch(function() {}) : null;
+};
+window.__cantoItem = function(s) {
+  // With the facts Canto already has, MusicKit does not ask for them first
+  if (!s || !s.id || String(s.id).indexOf("i.") === 0 || !s.title) return null;
+  if (window.__CANTO_PREP[s.id]) return window.__CANTO_PREP[s.id];
+  return new MusicKit.MediaItem({ id: String(s.id), type: "songs", attributes: {
+    name: s.title, artistName: s.artist || "", albumName: s.album || "", durationInMillis: s.ms || 0,
+    contentRating: s.explicit ? "explicit" : undefined, playParams: { id: String(s.id), kind: "song" },
+    artwork: { url: s.art || "", width: 600, height: 600 } } });
+};
+window.__cantoOptions = function(s) {
+  var item = window.__cantoItem(s);
+  return item ? { items: [item] } : String(s.id).indexOf("i.") === 0 ? { librarySong: s.id } : { song: s.id };
+};
+window.__cantoPlayback = function() { var mk = window.__CANTO_MK, s = mk && mk._services; return s && s.mediaItemPlayback; };
+// Keys and the first seconds of a song that will probably be played next
+window.__cantoPrepare = async function(s) {
+  var known = window.__CANTO_PREP, p = window.__cantoPlayback(), item = window.__cantoItem(s);
+  if (!p || !p.prepareToPlay || !item || known[s.id] || window.__CANTO_PREPARING) return;
+  window.__CANTO_PREPARING = true;
+  try {
+    await p.prepareToPlay(item);
+    window.__cantoWarm(item);
+    var ids = Object.keys(known);
+    if (ids.length > 12) delete known[ids[0]];
+    known[s.id] = item;
+    setTimeout(function() { delete known[s.id]; }, 240000); // the addresses in it do not live forever
+  } catch (_) {}
+  window.__CANTO_PREPARING = false;
+};
+// The song that was open when Canto was closed: ready, but silent
+window.__cantoRestore = async function(s, at) {
+  var mk = window.__CANTO_MK;
+  if (!mk || window.__CANTO_PLAY_SEQ || !window.__cantoItem(s)) return;
+  try {
+    await mk.setQueue({ items: [window.__cantoItem(s)], startTime: at || 0, startPlaying: false });
+    var p = window.__cantoPlayback();
+    if (p && p.prepareToPlay) { await p.prepareToPlay(mk.queue.items[0]); window.__cantoWarm(mk.queue.items[0]); }
+    if (!window.__CANTO_PLAY_SEQ) window.__CANTO_RESTORED = { id: String(s.id), at: at || 0 };
+  } catch (_) {}
+};
+// MusicKit mixes up two orders that overlap: the old song could go on under the new title. One at a time,
+// and whatever was overtaken while it waited is dropped.
+window.__cantoInTurn = function(job) {
+  var run = (window.__CANTO_TURN || Promise.resolve()).then(job);
+  window.__CANTO_TURN = Promise.race([run.catch(function() {}), new Promise(function(r) { setTimeout(r, 5000); })]);
+  return run;
+};
+window.__cantoPlaySong = function(s, at) {
+  var mk = window.__CANTO_MK; if (!mk || !s || !s.id) return;
+  var wasRadio = window.__CANTO_RADIO, restored = window.__CANTO_RESTORED, mySeq = ++window.__CANTO_PLAY_SEQ;
+  var mine = function() { return mySeq === window.__CANTO_PLAY_SEQ; };
+  window.__CANTO_RADIO = false; window.__CANTO_RESTORED = null;
+  window.__CANTO_ENDED = false; window.__CANTO_WAS_PLAYING = false;
+  window.__CANTO_NEXT = null; window.__CANTO_ADV = ""; window.__CANTO_ERR = "";
+  window.__CANTO_WANT = true; window.__CANTO_ORDER = Date.now();
+  window.__CANTO_SEEK = at > 0 ? { to: at, at: Date.now() } : null;
+  var live = function() { window.__CANTO_HAS_QUEUE = true; window.__CANTO_LIVE_SEQ = mySeq; };
+  return window.__cantoInTurn(async function() {
+  if (!mine()) return;
+  try {
+    var q = mk.queue, following = q && q.items && q.items[q.position + 1];
+    if (restored && restored.id === String(s.id) && Math.abs(restored.at - (at || 0)) < 1.5) { window.__CANTO_WAY = "restored"; live(); await mk.play(); return; }
+    if (!wasRadio && !(at > 0) && following && following.id === String(s.id) && following.isPreparedToPlay) {
+      window.__CANTO_WAY = "prepared";
+      await mk.skipToNextItem();
+      if (!mine()) return;
+      live();
+      if (!mk.isPlaying) await mk.play();
+      return;
+    }
+  } catch (_) { if (!mine()) return; }
+  // What Canto knows, then what the catalog says, then the same song under another id
+  window.__CANTO_WAY = "queue";
+  var ways = [window.__cantoOptions(s)], isLib = String(s.id).indexOf("i.") === 0;
+  if (ways[0].items) ways.push({ song: s.id });
+  for (var n = 0; n < ways.length; n++) {
+    try {
+      await window.__cantoSafeStop(mk);
+      if (!mine()) return;
+      var o = ways[n]; o.startPlaying = true;
+      if (at > 0) o.startTime = at;
+      await mk.setQueue(o);
+      if (!mine()) return;
+      live();
+      var st = Number(mk.playbackState || 0);
+      if (!mk.isPlaying && (st === 0 || st === 3 || st === 4 || st === 5 || st === 10)) await mk.play();
+      var first = mk.queue.items[0], now = mk.nowPlayingItem;
+      if (mine() && first && now && now.id !== first.id) throw new Error("another song is playing");
+      return;
+    } catch (e) {
+      if (!mine()) return;
+      delete window.__CANTO_PREP[s.id];
+      var msg = (e && e.message) ? String(e.message) : String(e), code = (e && (e.errorCode || e.reason || e.name)) || "";
+      if (n === ways.length - 1 && !isLib && !window.__CANTO_TRIED_EQ && /CONTENT_EQUIVALENT|CONTENT_UNAVAILABLE/.test(code + msg)) {
+        try {
+          window.__CANTO_TRIED_EQ = true;
+          var res = await mk.api.music("/v1/catalog/" + window.__CANTO_SF + "/songs", { "filter[equivalents]": s.id });
+          var eq = res && res.data && res.data.data && res.data.data[0];
+          if (eq && eq.id && eq.id !== String(s.id)) ways.push({ song: eq.id });
+        } catch (_) {}
+      }
+      if (code === "CONTENT_RESTRICTED" || n >= ways.length - 1) { window.__CANTO_TRIED_EQ = false; window.__CANTO_WANT = false; window.__CANTO_ERR = code + ": " + msg; return; }
+      await new Promise(function(r) { setTimeout(r, 200); });
+    }
+  }
+  });
+};
+// What follows in the queue of Canto. Waits until the playing song has what it needs.
+window.__cantoSetNext = function(s) {
+  clearTimeout(window.__CANTO_NEXT_TIMER);
+  var mk = window.__CANTO_MK, seq = window.__CANTO_PLAY_SEQ;
+  if (!mk || !seq) return;
+  var apply = async function() {
+    if (seq !== window.__CANTO_PLAY_SEQ || window.__CANTO_RADIO) return;
+    if (window.__CANTO_LIVE_SEQ !== seq || !mk.isPlaying || mk.currentPlaybackTime < 1) { window.__CANTO_NEXT_TIMER = setTimeout(apply, 700); return; }
+    var q = mk.queue, there = q.items[q.position + 1], item = s && window.__cantoItem(s);
+    if (there && item && there.id === item.id) { window.__CANTO_NEXT = item.id; return; }
+    window.__CANTO_NEXT = null;
+    try {
+      if (item) await window.__cantoInTurn(async function() {
+        if (seq !== window.__CANTO_PLAY_SEQ) return;
+        await mk.playNext({ items: [item] }, true);
+        if (seq === window.__CANTO_PLAY_SEQ) window.__CANTO_NEXT = item.id;
+      });
+      else if (there) q.splice(q.position + 1, q.items.length);
+    } catch (_) {}
+  };
+  window.__CANTO_NEXT_TIMER = setTimeout(apply, 900);
+};
+// Position inside the song. After a seamless change the clock of the element simply runs on.
+window.__cantoPosition = function(mk) {
+  var pos = Number(mk.currentPlaybackTime || 0), el = window.__CANTO_EL, off = 0;
+  try { off = Number(window.__cantoPlayback()._currentPlayer._buffer.currentTimestampOffset) || 0; } catch (_) {}
+  if (el && Math.abs(el.currentTime - off - pos) < 1.5) pos = Math.max(0, el.currentTime - off);
+  return pos;
+};
+window.__cantoWatch = function(mk) {
+  window.__cantoCertificate();
+  mk.addEventListener("nowPlayingItemDidChange", function(ev) {
+    var id = ev && ev.item && ev.item.id;
+    if (!id || window.__CANTO_RADIO || window.__CANTO_NEXT !== id) return;
+    window.__CANTO_NEXT = null; window.__CANTO_SEEK = null; window.__CANTO_ENDED = false;
+    window.__CANTO_ADV = id;
+  });
+  mk.addEventListener("playbackStateDidChange", function(ev) {
+    var st = ev ? ev.state : -1;
+    if (st === 2) window.__CANTO_WAS_PLAYING = true;
+    if ((st === 5 || st === 10) && window.__CANTO_WAS_PLAYING) window.__cantoOver();
+  });
+};
+// The end of a song. With another one queued MusicKit goes on by itself; only if it does not, Canto does.
+window.__cantoOver = function() {
+  window.__CANTO_WAS_PLAYING = false;
+  var seq = window.__CANTO_PLAY_SEQ, next = window.__CANTO_NEXT;
+  if (!next) { window.__CANTO_ENDED = true; window.__CANTO_WANT = false; return; }
+  setTimeout(function() { if (seq === window.__CANTO_PLAY_SEQ && window.__CANTO_NEXT === next) { window.__CANTO_NEXT = null; window.__CANTO_ENDED = true; } }, 3000);
+};
+'
+
+    signal playbackStateReported(bool playing, real posMs, real durMs, bool audible)
+    signal advanced(string id) // MusicKit went on to the next song by itself
+    property var nextSong: null
+    property var restoredSong: null // {song, at}
+    onNextSongChanged: if (webLoader.item) webLoader.item.applyNext()
+    function prepare(song) { if (webLoader.item) webLoader.item.prepare(song) }
     signal trackEnded()
     signal radioItem(string id, string title, string artist, string artwork)
     signal playbackError(string message)
@@ -109,6 +296,7 @@ window.__cantoEq = function(next) {
                         "window.__CANTO_SF=" + sf + ";" +
                         "window.__CANTO_READY=false;" +
                         "window.__CANTO_ENDED=false;" +
+                        "window.__CANTO_LAST=0;" +
                         "window.__CANTO_ERR='';" +
                         "window.__CANTO_PLAY_SEQ=0;" +
                         "window.__CANTO_LIVE_SEQ=0;" +
@@ -135,60 +323,24 @@ window.__cantoEq = function(next) {
                         "    }" +
                         "  } catch(_) {}" +
                         "};" +
-                        "window.__cantoPlaySong = async function(rawId) {" +
-                        "  var mk = window.__CANTO_MK; if(!mk || !rawId) return;" +
-                        "  window.__CANTO_RADIO = false;" +
-                        "  var mySeq = ++window.__CANTO_PLAY_SEQ;" +
-                        "  window.__CANTO_ENDED = false;" +
-                        "  window.__CANTO_WAS_PLAYING = false;" +
-                        "  window.__CANTO_SEEK = null;" +
-                        "  window.__CANTO_ERR = '';" +
-                        "  var isLib = String(rawId).indexOf('i.') === 0;" +
-                        "  var opts = isLib ? { librarySong: rawId, startPlaying: true } : { song: rawId, startPlaying: true };" +
-                        "  for (var attempt = 0; attempt < 2; attempt++) {" +
-                        "    if (mySeq !== window.__CANTO_PLAY_SEQ) return;" +
-                        "    try {" +
-                        "      await window.__cantoSafeStop(mk);" +
-                        "      if (mySeq !== window.__CANTO_PLAY_SEQ) return;" +
-                        "      await mk.setQueue(opts);" +
-                        "      window.__CANTO_HAS_QUEUE = true;" +
-                        "      if (mySeq !== window.__CANTO_PLAY_SEQ) return;" +
-                        "      window.__CANTO_LIVE_SEQ = mySeq;" +
-                        "      var st = Number(mk.playbackState || 0);" +
-                        "      if (!mk.isPlaying && (st === 0 || st === 3 || st === 4 || st === 5 || st === 10)) {" +
-                        "        await mk.play();" +
-                        "      }" +
-                        "      return;" +
-                        "    } catch(e) {" +
-                        "      var msg = (e && e.message) ? String(e.message) : String(e);" +
-                        "      if (attempt === 0 && !isLib && (msg.indexOf('CONTENT_EQUIVALENT') >= 0 || (e && e.errorCode === 'CONTENT_EQUIVALENT'))) {" +
-                        "        try {" +
-                        "          var res = await mk.api.music('/v1/catalog/' + window.__CANTO_SF + '/songs', { 'filter[equivalents]': rawId });" +
-                        "          var eq = res && res.data && res.data.data && res.data.data[0];" +
-                        "          if (eq && eq.id) opts = { song: eq.id, startPlaying: true };" +
-                        "        } catch(_) {}" +
-                        "      }" +
-                        "      var code = (e && (e.errorCode || e.reason || e.name)) || '';" +
-                        "      var final = attempt === 1 || code === 'CONTENT_RESTRICTED';" +
-                        "      if (final && mySeq === window.__CANTO_PLAY_SEQ) window.__CANTO_ERR = code + ': ' + msg;" +
-                        "      if (final) return;" +
-                        "      await new Promise(function(r){ setTimeout(r, 260); });" +
-                        "    }" +
-                        "  }" +
-                        "};" +
+                        hiddenPlayer.engineScript +
                         "window.__cantoPlayStation = async function(stationId) {" +
                         "  var mk = window.__CANTO_MK; if(!mk || !stationId) return;" +
-                        "  window.__CANTO_RADIO = true;" +
+                        "  window.__CANTO_RADIO = true; window.__CANTO_NEXT = null; window.__CANTO_ADV = ''; window.__CANTO_SEEK = null; window.__CANTO_WANT = true; window.__CANTO_ORDER = Date.now(); window.__CANTO_RESTORED = null;" +
                         "  var mySeq = ++window.__CANTO_PLAY_SEQ;" +
                         "  window.__CANTO_ENDED = false;" +
                         "  window.__CANTO_WAS_PLAYING = false;" +
                         "  try {" +
+                        "    await window.__cantoInTurn(async function() {" +
+                        "    if (mySeq !== window.__CANTO_PLAY_SEQ) return;" +
                         "    await window.__cantoSafeStop(mk);" +
                         "    await mk.setQueue({ station: stationId, startPlaying: true });" +
+                        "    if (mySeq !== window.__CANTO_PLAY_SEQ) return;" +
                         "    window.__CANTO_HAS_QUEUE = true;" +
                         "    window.__CANTO_LIVE_SEQ = mySeq;" +
                         "    var st = Number(mk.playbackState || 0);" +
                         "    if (!mk.isPlaying && (st === 0 || st === 3 || st === 4)) { await mk.play(); }" +
+                        "    });" +
                         "  } catch(e) {" +
                         "    if (mySeq === window.__CANTO_PLAY_SEQ) window.__CANTO_ERR = String(e && e.message || e);" +
                         "  }" +
@@ -207,14 +359,7 @@ window.__cantoEq = function(next) {
                         "    try { mk.restrictedEnabled = false; } catch(e) {}" +
                         "    try { mk.musicUserToken = window.__CANTO_MUT; } catch(e) {}" +
                         "    if (mk.api && mk.api.musicUserToken !== undefined) mk.api.musicUserToken = window.__CANTO_MUT;" +
-                        "    mk.addEventListener('playbackStateDidChange', function(ev) {" +
-                        "      var st = ev ? ev.state : -1;" +
-                        "      if (st === 2) { window.__CANTO_WAS_PLAYING = true; }" +
-                        "      if ((st === 5 || st === 10) && window.__CANTO_WAS_PLAYING) {" +
-                        "        window.__CANTO_WAS_PLAYING = false;" +
-                        "        window.__CANTO_ENDED = true;" +
-                        "      }" +
-                        "    });" +
+                        "    window.__cantoWatch(mk);" +
                         "    window.__CANTO_MK = mk;" +
                         "    window.__CANTO_READY = true;" +
                         "  } catch(e) { window.__CANTO_ERR = String(e && e.message || e); }" +
@@ -238,17 +383,24 @@ window.__cantoEq = function(next) {
                 }
                 var js = ""
                 if (cmd.action === "playSong" && cmd.id) {
-                    js = "window.__cantoPlaySong(" + JSON.stringify(String(cmd.id)) + ");"
+                    js = "window.__cantoPlaySong(" + JSON.stringify(cmd.song || { id: String(cmd.id) }) + "," + Number(cmd.at || 0) + ");"
                 } else if (cmd.action === "playStation" && cmd.id) {
                     js = "window.__cantoPlayStation(" + JSON.stringify(String(cmd.id)) + ");"
                 } else if (cmd.action === "play") {
-                    js = "(function(){ var mk = window.__CANTO_MK; if(mk && window.__CANTO_HAS_QUEUE && !mk.isPlaying) mk.play().catch(function(e){ window.__CANTO_ERR = String(e); }); })();"
+                    js = "(function(){ var mk = window.__CANTO_MK; window.__CANTO_WANT = true; if(mk && window.__CANTO_HAS_QUEUE && !mk.isPlaying) mk.play().catch(function(e){ window.__CANTO_ERR = String(e); }); })();"
                 } else if (cmd.action === "pause") {
-                    js = "(function(){ var mk = window.__CANTO_MK; if(mk && mk.isPlaying) mk.pause(); })();"
+                    js = "(function(){ var mk = window.__CANTO_MK; window.__CANTO_WANT = false; if(mk && (mk.isPlaying || mk.playbackState === 1 || mk.playbackState === 8 || mk.playbackState === 9)) mk.pause(); })();"
                 } else if (cmd.action === "seek") {
                     js = "(function(){ var mk = window.__CANTO_MK; if(mk && window.__CANTO_HAS_QUEUE) { window.__CANTO_SEEK = { to: " + Number(cmd.seconds || 0) + ", at: Date.now() }; mk.seekToTime(" + Number(cmd.seconds || 0) + "); } })();"
                 }
                 if (js.length > 0) audioWeb.runJavaScript(js)
+            }
+
+            function applyNext() {
+                if (mkReady) audioWeb.runJavaScript("window.__cantoSetNext(" + JSON.stringify(hiddenPlayer.nextSong || null) + ")")
+            }
+            function prepare(song) {
+                if (mkReady) audioWeb.runJavaScript("window.__cantoPrepare(" + JSON.stringify(song) + ")")
             }
 
             // 120ms poll interval for tight word-by-word synced Apple Music lyrics!
@@ -262,23 +414,26 @@ window.__cantoEq = function(next) {
                         "  var err = window.__CANTO_ERR || ''; if (err) window.__CANTO_ERR = '';" +
                         "  if(!window.__CANTO_READY || !window.__CANTO_MK) return err ? JSON.stringify({ ready: false, err: err }) : '';" +
                         "  var mk = window.__CANTO_MK;" +
-                        "  var pos = Number(mk.currentPlaybackTime || 0);" +
-                        "  var el = window.__CANTO_EL;" +
-                        "  if (el && Math.abs(el.currentTime - pos) < 1.5) pos = el.currentTime;" +
+                        "  var pos = window.__cantoPosition(mk), el = window.__CANTO_EL;" +
                         // MusicKit keeps reporting the old position until the seek lands (when paused: until play)
                         "  var sk = window.__CANTO_SEEK;" +
                         "  if (sk && Math.abs(pos - sk.to) > 2 && (!mk.isPlaying || Date.now() - sk.at < 5000)) pos = sk.to;" +
                         "  else window.__CANTO_SEEK = null;" +
                         "  var dur = Number(mk.currentPlaybackDuration || 0);" +
-                        "  var playing = !!mk.isPlaying;" +
+                        // While it loads it is still "playing" for the user, but nothing can be heard yet
+                        "  var st = Number(mk.playbackState || 0), playing = !!mk.isPlaying || (window.__CANTO_WANT && st !== 3 && st !== 5 && st !== 10 && Date.now() - (window.__CANTO_ORDER || 0) < 15000);" +
+                        "  var now = el ? el.currentTime : 0;" +
+                        "  var audible = !!mk.isPlaying && !!el && !el.paused && !el.seeking && el.readyState > 2 && !window.__CANTO_SEEK && now !== window.__CANTO_LAST;" +
+                        "  window.__CANTO_LAST = now;" +
                         // Until the new song is queued, MusicKit still reports the position of the old one
                         "  if (window.__CANTO_LIVE_SEQ !== window.__CANTO_PLAY_SEQ) return err ? JSON.stringify({ ready: true, loading: true, err: err }) : '';" +
                         "  var ended = !!window.__CANTO_ENDED;" +
-                        "  if (!ended && window.__CANTO_WAS_PLAYING && !playing && dur > 5 && pos >= dur - 0.6) {" +
+                        "  if (!ended && !window.__CANTO_NEXT && window.__CANTO_WAS_PLAYING && !playing && dur > 5 && pos >= dur - 0.6) {" +
                         "    ended = true; window.__CANTO_WAS_PLAYING = false;" +
                         "  }" +
                         "  if (ended) window.__CANTO_ENDED = false;" +
-                        "  return JSON.stringify({ ready: true, playing: playing, pos: Math.round(pos*1000), dur: Math.round(dur*1000), ended: ended, err: err, id: String((mk.nowPlayingItem && mk.nowPlayingItem.id) || '')," +
+                        "  var adv = window.__CANTO_ADV; window.__CANTO_ADV = '';" +
+                        "  return JSON.stringify({ ready: true, playing: playing, audible: audible, adv: adv, pos: Math.round(pos*1000), dur: Math.round(dur*1000), ended: ended, err: err, id: String((mk.nowPlayingItem && mk.nowPlayingItem.id) || '')," +
                         "    item: window.__CANTO_RADIO && mk.nowPlayingItem ? { title: mk.nowPlayingItem.title || (mk.nowPlayingItem.attributes || {}).name || '', artist: mk.nowPlayingItem.artistName || ''," +
                         "      art: String(((mk.nowPlayingItem.attributes || {}).artwork || {}).url || '').replace('{w}', '600').replace('{h}', '600').replace('{f}', 'jpg').replace('{c}', 'bb') } : null });" +
                         "} catch(e){ return ''; } })();",
@@ -296,13 +451,17 @@ window.__cantoEq = function(next) {
                                             var c = pendingCmd
                                             pendingCmd = null
                                             executeCommand(c)
+                                        } else if (hiddenPlayer.restoredSong) {
+                                            audioWeb.runJavaScript("window.__cantoRestore(" + JSON.stringify(hiddenPlayer.restoredSong.song) + "," + Number(hiddenPlayer.restoredSong.at) + ")")
                                         }
+                                        applyNext()
                                     }
                                     if (st.ready && !st.loading) {
                                         var moved = hiddenPlayer.nowPlayingId !== (st.id || "")
                                         hiddenPlayer.nowPlayingId = st.id || ""
                                         if (st.item && moved && st.item.title) hiddenPlayer.radioItem(st.id, st.item.title, st.item.artist, st.item.art)
-                                        hiddenPlayer.playbackStateReported(!!st.playing, st.pos || 0, st.dur || 0)
+                                        if (st.adv) hiddenPlayer.advanced(st.adv)
+                                        hiddenPlayer.playbackStateReported(!!st.playing, st.pos || 0, st.dur || 0, !!st.audible)
                                         if (st.ended) hiddenPlayer.trackEnded()
                                     }
                                 } catch(e) {}

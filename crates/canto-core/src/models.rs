@@ -444,6 +444,10 @@ pub struct AppSettings {
     /// The cover in the full player: "cover", "immersive" or "vinyl"
     pub player_style: String,
     pub sidebar_compact: bool,
+    /// Albums as a "grid" with names, or as a "wall" of covers without gaps
+    pub albums_view: String,
+    /// Size of a cover in the wall
+    pub wall_size: u32,
     /// Newest first
     pub recent_searches: Vec<String>,
     /// Songs fade out and in instead of ending abruptly
@@ -492,6 +496,8 @@ impl Default for AppSettings {
             window_color: "page".into(),
             player_style: "cover".into(),
             sidebar_compact: false,
+            albums_view: "grid".into(),
+            wall_size: 140,
             recent_searches: Vec::new(),
             smooth_transitions: false,
             offline_folder: String::new(),
