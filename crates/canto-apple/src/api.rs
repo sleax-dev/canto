@@ -1062,7 +1062,9 @@ fn resolve_artwork_url(artwork: &Value, size: u32) -> String {
     artwork["url"]
         .as_str()
         .map(|u| {
-            u.replace("{w}", &size.to_string())
+            // "ac" is a cover Apple has put small into a frame, for artists without a photo; "bb" is the cover itself
+            u.replace("{w}x{h}ac.", "{w}x{h}bb.")
+                .replace("{w}", &size.to_string())
                 .replace("{h}", &size.to_string())
                 .replace("{c}", "bb")
                 .replace("{f}", "jpg")
@@ -1305,6 +1307,12 @@ fn parse_apple_playlist(item: &Value) -> Option<Playlist> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_framed_cover_is_asked_for_without_its_frame() {
+        let art = serde_json::json!({ "url": "https://x/a.jpg/{w}x{h}ac.jpg" });
+        assert_eq!(resolve_artwork_url(&art, 600), "https://x/a.jpg/600x600bb.jpg");
+    }
 
     /// Answers every request with `answer` and returns what was asked: method, path and body
     fn fake_apple(answer: &'static str) -> (AppleMusicClient, std::sync::mpsc::Receiver<String>) {

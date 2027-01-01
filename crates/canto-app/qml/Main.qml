@@ -941,6 +941,8 @@ ApplicationWindow {
                         active: modelData ? visited : key.length > 0
                         visible: current && win.detailMode === ""
                         sourceComponent: editorialPage
+                        // Coming back starts at the top anyway, so a page nobody returns to need not wait in memory
+                        Timer { interval: 300000; running: slot.visited && !slot.current; onTriggered: slot.visited = false }
                         onShownChanged: {
                             if (!shown) return
                             visited = true

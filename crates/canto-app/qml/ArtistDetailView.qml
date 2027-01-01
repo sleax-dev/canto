@@ -47,7 +47,8 @@ SmoothFlickable {
             source: artistView.artist.heroUrl || artistView.artist.artworkUrl || ""
             sourceSize.width: 1800
             fillMode: Image.PreserveAspectCrop
-            verticalAlignment: Image.AlignTop
+            // Faces are at the top of a portrait. Artists without one have their cover here, best seen in the middle
+            verticalAlignment: /\/thumb\/Music/.test(source) ? Image.AlignVCenter : Image.AlignTop
             asynchronous: true
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }

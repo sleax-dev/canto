@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QWindow>
 #include <qqml.h>
 
@@ -28,6 +29,7 @@ public:
         if (event->type() != QEvent::Show || !object->isWindowType()) return false;
         auto *w = static_cast<QWindow *>(object);
         if (!w->isTopLevel() || !(w->flags() & Qt::FramelessWindowHint)) return false;
+        place(w);
         const HWND hwnd = reinterpret_cast<HWND>(w->winId());
         // The corners and the line around the window are ours, as on Linux
         const DWORD corners = 1 /* DWMWCP_DONOTROUND */, line = 0xFFFFFFFE /* DWMWA_COLOR_NONE */;
@@ -39,6 +41,18 @@ public:
             SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
         return false;
+    }
+
+    // Nobody else does it for a window without a frame: it would open in the corner of the screen
+    static void place(QWindow *w) {
+        if (w->property("cantoPlaced").toBool()) return;
+        w->setProperty("cantoPlaced", true);
+        const QWindow *over = w->transientParent();
+        const QRect screen = (over ? over : w)->screen()->availableGeometry();
+        QRect at(QPoint(), w->size());
+        if (w->flags() & Qt::WindowStaysOnTopHint) at.moveBottomRight(screen.bottomRight() - QPoint(24, 24)); // mini player
+        else at.moveCenter(over && over->isVisible() ? over->geometry().center() : screen.center());
+        w->setPosition(qMax(screen.left(), at.left()), qMax(screen.top(), at.top()));
     }
 
     bool nativeEventFilter(const QByteArray &, void *message, qintptr *result) override {

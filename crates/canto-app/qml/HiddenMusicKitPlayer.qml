@@ -102,12 +102,29 @@ window.__cantoFill = async function() {
   window.__CANTO_FILE = name;
   for (var i = 0; i < list.length && window.__CANTO_FILE === name; i++) try { await window.__cantoPiece(list[i].url, list[i].range); } catch (_) { await new Promise(function(r) { setTimeout(r, 2000); }); }
 };
+// Permission to play a prepared song, which otherwise takes most of the time after a click. MusicKit does the
+// same shortly before the end of a song. Only while music plays here already: it must not stop another device.
+window.__cantoKeys = function(item, text) {
+  var mk = window.__CANTO_MK, p = window.__cantoPlayback(), ext = p && p._currentPlayer && p._currentPlayer.extension, session = ext && ext.session;
+  if (!mk || !mk.isPlaying || !session || !session.loadKeys) return;
+  var keys = (text.match(/#EXT-X-KEY:[^\\n]*/g) || []).map(function(line) {
+    return { keyFormat: (/KEYFORMAT="(.*?)"/.exec(line) || [])[1] || "", dataUri: (/URI="(.*?)"/.exec(line) || [])[1] || "" };
+  }).filter(function(k) { return k.dataUri; });
+  if (!keys.length) return;
+  session.loadKeys(keys, item).catch(function() {});
+  setTimeout(function() { // not played after all
+    var now = mk.nowPlayingItem, q = mk.queue, next = q && q.items && q.items[q.position + 1];
+    if ((now && now.id === item.id) || (next && next.id === item.id)) return;
+    session.clearSessions(keys).catch(function() {});
+  }, 240000);
+};
 // The list of pieces of a prepared song and the two it begins with
 window.__cantoWarm = async function(item) {
   var found = (item && item.assets || []).filter(function(a) { return String(a.flavor).indexOf("28:") === 0; })[0];
   if (!found || !found.URL) return;
   try {
     var text = await (await fetch(found.URL)).text(), head = /#EXT-X-MAP:URI="([^"]*)",BYTERANGE="([0-9]+)@([0-9]+)"/.exec(text), first = /#EXT-X-BYTERANGE:([0-9]+)@([0-9]+)/.exec(text);
+    window.__cantoKeys(item, text);
     if (!head || !first) return;
     var file = found.URL.replace(found.URL.split("/").pop(), head[1]);
     [[head[2], head[3]], [first[1], first[2]]].forEach(function(r) { window.__cantoPiece(file, "bytes=" + Number(r[1]) + "-" + (Number(r[1]) + Number(r[0]) - 1)).catch(function() {}); });
@@ -150,11 +167,11 @@ window.__cantoPrepare = async function(s) {
 window.__CANTO_NEAR = [];
 setInterval(function() {
   var mk = window.__CANTO_MK;
-  if (!mk || !mk.isPlaying || mk.currentPlaybackTime < 4) return;
+  if (!mk || !mk.isPlaying || mk.currentPlaybackTime < 2) return;
   window.__cantoFill();
   var s = window.__CANTO_PREPARING ? null : window.__CANTO_NEAR.filter(function(n) { return n && n.id && !window.__CANTO_PREP[n.id]; })[0];
   if (s) window.__cantoPrepare(s);
-}, 1500);
+}, 1000);
 // The song that was open when Canto was closed: ready, but silent
 window.__cantoRestore = async function(s, at) {
   var mk = window.__CANTO_MK;
@@ -188,6 +205,12 @@ window.__cantoPlaySong = function(s, at) {
   try {
     var q = mk.queue, following = q && q.items && q.items[q.position + 1];
     if (restored && restored.id === String(s.id) && Math.abs(restored.at - (at || 0)) < 1.5) { window.__CANTO_WAY = "restored"; live(); await mk.play(); return; }
+    // A prepared song joins the queue and is skipped to: a new queue would ask for its permission again
+    if (!wasRadio && !(at > 0) && mk.isPlaying && window.__CANTO_PREP[s.id] && !(following && following.id === String(s.id))) {
+      await mk.playNext({ items: [window.__CANTO_PREP[s.id]] }, true);
+      if (!mine()) return;
+      following = mk.queue.items[mk.queue.position + 1];
+    }
     if (!wasRadio && !(at > 0) && following && following.id === String(s.id) && following.isPreparedToPlay) {
       window.__CANTO_WAY = "prepared";
       await mk.skipToNextItem();
@@ -233,6 +256,20 @@ window.__cantoPlaySong = function(s, at) {
   }
   });
 };
+// MusicKit holds every jump back for 250 ms, in case another one follows. The jump itself takes 20.
+window.__cantoSeek = function(mk, to) {
+  var p = window.__cantoPlayback() && window.__cantoPlayback()._currentPlayer;
+  if (p && p._buffer && p._buffer.seek && !p.__cantoQuick) {
+    p.__cantoQuick = true;
+    var slow = p.seekToTime;
+    p.seekToTime = async function(at) {
+      var b = this._buffer;
+      if (!b || !b.seek) return slow.apply(this, arguments);
+      if (await b.seek(at) && this.isSeamlessAudioTransitionsEnabled) this.onTimeUpdate();
+    };
+  }
+  return mk.seekToTime(to);
+};
 // What follows in the queue of Canto. Waits until the playing song has what it needs.
 window.__cantoSetNext = function(s) {
   clearTimeout(window.__CANTO_NEXT_TIMER);
@@ -241,6 +278,8 @@ window.__cantoSetNext = function(s) {
   var apply = async function() {
     if (seq !== window.__CANTO_PLAY_SEQ || window.__CANTO_RADIO) return;
     if (window.__CANTO_LIVE_SEQ !== seq || !mk.isPlaying || mk.currentPlaybackTime < 1) { window.__CANTO_NEXT_TIMER = setTimeout(apply, 700); return; }
+    if (s && !window.__CANTO_PREP[s.id]) await window.__cantoPrepare(s); // with its permission, so a skip is instant
+    if (seq !== window.__CANTO_PLAY_SEQ) return;
     var q = mk.queue, there = q.items[q.position + 1], item = s && window.__cantoItem(s);
     if (there && item && there.id === item.id) { window.__CANTO_NEXT = item.id; return; }
     window.__CANTO_NEXT = null;
@@ -493,7 +532,7 @@ window.__cantoOver = function() {
                 } else if (cmd.action === "pause") {
                     js = "(function(){ var mk = window.__CANTO_MK; window.__CANTO_WANT = false; if(mk && (mk.isPlaying || mk.playbackState === 1 || mk.playbackState === 8 || mk.playbackState === 9)) mk.pause(); })();"
                 } else if (cmd.action === "seek") {
-                    js = "(function(){ var mk = window.__CANTO_MK; if(mk && window.__CANTO_HAS_QUEUE) { window.__CANTO_SEEK = { to: " + Number(cmd.seconds || 0) + ", at: Date.now() }; mk.seekToTime(" + Number(cmd.seconds || 0) + "); } })();"
+                    js = "(function(){ var mk = window.__CANTO_MK; if(mk && window.__CANTO_HAS_QUEUE) { window.__CANTO_SEEK = { to: " + Number(cmd.seconds || 0) + ", at: Date.now() }; window.__cantoSeek(mk, " + Number(cmd.seconds || 0) + "); } })();"
                 }
                 if (js.length > 0) audioWeb.runJavaScript(js)
             }

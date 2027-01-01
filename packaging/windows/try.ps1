@@ -30,7 +30,7 @@ function Shot([string]$name) {
 function Window([string]$title, [int]$seconds = 20) {
   foreach ($n in 1..($seconds * 5)) {
     $h = [IntPtr]::Zero
-    while (($h = [W]::FindWindowEx([IntPtr]::Zero, $h, $null, $title)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($h)) { return $h } }
+    while (($h = [W]::FindWindowEx([IntPtr]::Zero, $h, [NullString]::Value, $title)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($h)) { return $h } }
     Start-Sleep -Milliseconds 200
   }
   return [IntPtr]::Zero
