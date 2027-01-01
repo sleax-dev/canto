@@ -652,6 +652,7 @@ impl qobject::CantoBackend {
             rust.queue_index = rust.queue.iter().position(|t| Some(&t.id) == current.as_ref()).unwrap_or(0);
             rust.catalog_tracks.clear();
             if from_apple {
+                rust.lyrics_track_id.clear();
                 rust.current_track = None;
                 rust.radio_active = false;
                 rust.queue.clear();

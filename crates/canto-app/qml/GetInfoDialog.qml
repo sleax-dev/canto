@@ -130,9 +130,9 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 height: 30
-                radius: 8
-                color: Theme.bgSurface1
-                border.width: 1
+                radius: 15
+                color: Theme.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.07)
+                border.width: 0
                 border.color: Theme.hairline
                 RowLayout {
                     anchors.fill: parent
@@ -143,8 +143,8 @@ Item {
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 6
-                            color: infoOverlay.activeTab === modelData[0] ? Theme.bgSurface2 : "transparent"
+                            radius: 13
+                            color: infoOverlay.activeTab === modelData[0] ? (Theme.dark ? Qt.rgba(1, 1, 1, 0.24) : "#FFFFFF") : "transparent"
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData[1]

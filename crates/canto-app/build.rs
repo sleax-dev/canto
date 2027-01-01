@@ -72,6 +72,7 @@ fn main() {
                 "qml/LinkText.qml",
                 "qml/Avatar.qml",
                 "qml/Tray.qml",
+                "qml/Toggle.qml",
                 "qml/DragSort.qml",
                 "qml/DragHandle.qml",
                 "qml/PlaylistEditor.qml",

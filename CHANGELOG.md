@@ -18,6 +18,7 @@
 
 **Better**
 
+- Switches, choices and equalizer faders look like those of macOS, in your highlight color
 - The sign-in window shows Apple's page unchanged, with its real address
 - The equalizer now works for Apple Music songs too, not only for local files
 - Signing out asks first, stops the music and returns to a clean start page

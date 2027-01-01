@@ -289,7 +289,7 @@ Item {
                                     readonly property var info: dlg.eq.bands[index] || ({})
                                     Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.maximumWidth: Number.POSITIVE_INFINITY; Layout.fillHeight: true
                                     Words { Layout.alignment: Qt.AlignHCenter; text: (band.info.gainDb > 0 ? "+" : "") + Number(band.info.gainDb || 0).toFixed(0); font.pixelSize: 10; color: Theme.textSecondary }
-                                    Slider { Layout.alignment: Qt.AlignHCenter; Layout.fillHeight: true; orientation: Qt.Vertical; from: -12; to: 12; value: band.info.gainDb || 0; enabled: !!dlg.eq.enabled; onMoved: dlg.backend.setEqBand(index, value); Accessible.name: band.info.label || "" }
+                                    Band { Layout.alignment: Qt.AlignHCenter; Layout.fillHeight: true; value: band.info.gainDb || 0; enabled: !!dlg.eq.enabled; onMoved: function(v) { dlg.backend.setEqBand(index, v) } Accessible.name: band.info.label || "" }
                                     Words { Layout.alignment: Qt.AlignHCenter; text: band.info.label || ""; font.pixelSize: 10; color: Theme.textTertiary }
                                 }
                             }
@@ -472,41 +472,75 @@ Item {
         }
         Row { id: controls; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } spacing: 10 }
     }
-    component Toggle: Rectangle {
-        property bool checked: false
-        signal toggled()
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: 42; height: 24; radius: 12
-        color: checked ? Theme.controlTint : Theme.bgSurface2
-        border.width: checked ? 0 : 1; border.color: Theme.hairlineStrong
-        Behavior on color { ColorAnimation { duration: 140 } }
-        Accessible.role: Accessible.CheckBox
-        Accessible.checked: checked
-        Rectangle { width: 18; height: 18; radius: 9; y: 3; x: parent.checked ? 21 : 3; color: parent.checked ? Theme.controlKnob : "#FFFFFF"; Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.toggled() }
-    }
+    // Capsules like the switch; the light part glides to the chosen one
     component Segments: Rectangle {
         id: seg
         property var options: []
         property string value: ""
         signal picked(string value)
+        readonly property Item chosen: {
+            for (var i = 0; i < choices.count; i++) if (options[i] && options[i][0] === value) return choices.itemAt(i)
+            return null
+        }
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         implicitWidth: segRow.implicitWidth + 4; implicitHeight: 28
-        radius: 8
-        color: Theme.bgSurface2
+        radius: 14
+        color: Theme.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.07)
+        Rectangle {
+            id: light
+            property bool settled: false // no gliding in from the left when the page opens
+            visible: seg.chosen !== null
+            x: segRow.x + (seg.chosen ? seg.chosen.x : 0); y: 2
+            width: seg.chosen ? seg.chosen.width : 0; height: 24; radius: 12
+            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.24) : "#FFFFFF"
+            border.width: Theme.dark ? 0 : 1; border.color: Qt.rgba(0, 0, 0, 0.06)
+            Behavior on x { enabled: light.settled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Behavior on width { enabled: light.settled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Timer { running: seg.visible; interval: 300; onTriggered: light.settled = true }
+        }
         Row {
             id: segRow
             anchors.centerIn: parent
             Repeater {
+                id: choices
                 model: seg.options
-                Rectangle {
+                Item {
                     readonly property bool on: seg.value === modelData[0]
-                    width: segText.implicitWidth + 22; height: 24; radius: 6
-                    color: on ? Theme.controlTint : "transparent"
-                    Behavior on color { ColorAnimation { duration: 140 } }
-                    Words { id: segText; anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 12; font.weight: parent.on ? Font.DemiBold : Font.Normal; color: parent.on ? Theme.controlKnob : Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) seg.picked(modelData[0]) }
+                    width: segText.implicitWidth + 24; height: 24
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData[1]
+                    Accessible.checked: on
+                    Words { id: segText; anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 12; font.weight: Font.Medium; color: parent.on || segArea.containsMouse ? Theme.textPrimary : Theme.textSecondary }
+                    MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) seg.picked(modelData[0]) }
                 }
             }
+        }
+    }
+    // One band of the equalizer: colored from the middle line to where it stands
+    component Band: Item {
+        id: fader
+        property real value: 0 // -12 to 12
+        signal moved(real value)
+        readonly property real room: height - 14
+        readonly property real at: room * (12 - value) / 24
+        implicitWidth: 30
+        Accessible.role: Accessible.Slider
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 5; width: 4; height: parent.height - 10; radius: 2; color: Theme.bgSurface2 }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 4; radius: 2; y: Math.min(fader.at, fader.room / 2) + 7; height: Math.abs(fader.room / 2 - fader.at); color: Theme.accent }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: fader.at + 1; width: 24; height: 14; radius: 7; color: Qt.rgba(0, 0, 0, 0.16) }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: fader.at; width: bandArea.pressed ? 28 : 24; height: 14; radius: 7; color: "#FFFFFF"; Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } } }
+        MouseArea {
+            id: bandArea
+            anchors.fill: parent
+            preventStealing: true
+            cursorShape: Qt.PointingHandCursor
+            function follow(m) {
+                var v = 12 - 24 * (m.y - 7) / fader.room
+                fader.moved(Math.abs(v) < 0.6 ? 0 : Math.max(-12, Math.min(12, v))) // rests in the middle
+            }
+            onPressed: function(m) { follow(m) }
+            onPositionChanged: function(m) { if (pressed) follow(m) }
+            onDoubleClicked: fader.moved(0)
         }
     }
     // A list to choose from, looking like every other menu of the app
@@ -516,12 +550,12 @@ Item {
         property string value: ""
         signal picked(string value)
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        implicitWidth: 148; implicitHeight: 30
-        radius: 8
+        implicitWidth: 148; implicitHeight: 28
+        radius: 14
         color: pickArea.containsMouse && enabled ? Theme.popupHover : Theme.bgSurface2
         opacity: enabled ? 1 : 0.5
-        Words { anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter } text: pick.value }
-        SfIcon { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } width: 11; height: 11; name: "chevron-down"; strokeWidth: 2.4; color: Theme.textSecondary; rotation: list.opened ? 180 : 0; Behavior on rotation { NumberAnimation { duration: 160 } } }
+        Words { anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter } text: pick.value }
+        SfIcon { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } width: 11; height: 11; name: "chevron-updown"; strokeWidth: 2.6; color: Theme.textSecondary }
         MouseArea { id: pickArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: list.opened ? list.close() : list.open() }
         Popup {
             id: list
