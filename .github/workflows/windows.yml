@@ -21,7 +21,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: 600M
     steps:
       - uses: actions/checkout@v7
       - uses: jurplel/install-qt-action@v4
@@ -33,6 +34,12 @@ jobs:
           # The last release of the downloader does not know this Qt yet
           aqtsource: git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
       - uses: mozilla-actions/sccache-action@v0.0.11
+      # As one package: sending every file on its own took longer than compiling it
+      - uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.sccache
+          key: sccache-windows-${{ github.sha }}
+          restore-keys: sccache-windows-
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
       - name: WebView2 headers

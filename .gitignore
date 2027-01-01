@@ -7,3 +7,4 @@
 .qmlls.ini
 /dist
 /build-appimage
+/.sccache
