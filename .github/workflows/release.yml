@@ -49,7 +49,7 @@ jobs:
           rm /tmp/key
           minisign -V -p ../packaging/canto.pub -m Canto-x86_64.AppImage
           sha256sum Canto-x86_64.AppImage > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
