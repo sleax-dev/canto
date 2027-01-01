@@ -16,7 +16,7 @@ Item {
     height: cardWidth + 48
     // Apple's page items wrap the album; only real albums and songs lead to an artist
     readonly property var source: albumData.data || albumData
-    readonly property bool hovered: sub.hovered || area.containsMouse || play.containsMouse || more.containsMouse
+    readonly property bool hovered: sub.hovered || area.containsMouse || buttons.hovered
 
     onHoveredChanged: Nav.hover(source, hovered)
     scale: area.pressed ? 0.98 : 1.0
@@ -30,7 +30,7 @@ Item {
             anchors.fill: parent
             radius: 8
             color: card.albumData.palette && card.albumData.palette.length ? card.albumData.palette[0] : Theme.bgSurface2
-            SfIcon { anchors.centerIn: parent; visible: cover.status !== Image.Ready; width: parent.width * 0.3; height: width; name: "music"; color: Qt.rgba(1, 1, 1, 0.3) }
+            Loader { anchors.centerIn: parent; width: parent.width * 0.3; height: width; active: !card.albumData.artworkUrl || cover.status === Image.Error; sourceComponent: SfIcon { name: "music"; color: Qt.rgba(1, 1, 1, 0.3) } }
         }
         RoundedImage { id: cover; anchors.fill: parent; radius: 8; source: card.albumData.artworkUrl || "" }
         Rectangle {
@@ -41,25 +41,11 @@ Item {
             border.color: Theme.hairline
             Behavior on color { ColorAnimation { duration: 140 } }
         }
-        IconButton {
-            id: play
-            anchors { left: parent.left; bottom: parent.bottom; margins: 8 }
-            visible: card.playable && opacity > 0
-            opacity: card.hovered ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140 } }
-            icon: "play"; iconSize: 16; iconColor: "#FFFFFF"; label: qsTr("Play")
-            fill: Qt.rgba(0.12, 0.12, 0.13, 0.72); hoverFill: Qt.rgba(0.30, 0.30, 0.32, 0.92)
-            onClicked: card.playClicked(card.albumData)
-        }
-        IconButton {
-            id: more
-            anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
-            visible: card.playable && opacity > 0
-            opacity: card.hovered ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140 } }
-            icon: "more"; iconSize: 17; iconColor: "#FFFFFF"; label: qsTr("More")
-            fill: Qt.rgba(0.12, 0.12, 0.13, 0.72); hoverFill: Qt.rgba(0.30, 0.30, 0.32, 0.92)
-            onClicked: function(gx, gy) { card.menuRequested(card.albumData, gx, gy) }
+        CardButtons {
+            id: buttons
+            shown: card.playable && card.hovered
+            onPlayed: card.playClicked(card.albumData)
+            onMenuRequested: function(gx, gy) { card.menuRequested(card.albumData, gx, gy) }
         }
     }
     Text {

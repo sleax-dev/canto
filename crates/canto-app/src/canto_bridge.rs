@@ -850,6 +850,8 @@ pub struct CantoBackendRust {
     current_track: Option<Track>,
     restored_not_started: bool,
     lyrics_track_id: String,
+    /// Lyrics of the last songs and of the next one, as the interface takes them
+    lyrics_ready: std::collections::VecDeque<(String, String)>,
     search_query: String,
     detail_request: String,
     detail_from_cache: bool,
@@ -1086,6 +1088,7 @@ impl Default for CantoBackendRust {
             current_track: last_track.clone(),
             restored_not_started: last_track.is_some(),
             lyrics_track_id: String::new(),
+            lyrics_ready: Default::default(),
             search_query: String::new(),
             detail_request: String::new(),
             detail_from_cache: false,

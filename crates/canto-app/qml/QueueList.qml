@@ -25,6 +25,7 @@ Item {
     // Oldest first, so the newest song sits right above the playing one. Below it three parts:
     // added by hand, the album or list, Autoplay.
     readonly property var rows: {
+        if (!visible) return [] // a queue nobody looks at is not laid out again with every song
         var out = [], h = (history || []).slice(0, 30), q = queue || []
         if (h.length) out.push({ header: qsTr("History"), kind: "history" })
         for (var i = h.length - 1; i >= 0; i--) out.push({ track: h[i], kind: "history", idx: i })

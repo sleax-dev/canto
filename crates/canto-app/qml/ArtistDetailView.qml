@@ -158,6 +158,7 @@ SmoothFlickable {
             ShelfRow {
                 title: modelData.title; items: modelData.items; tile: artistView.tile
                 link: items.length >= 8
+                near: y < artistView.contentY + artistView.height * 1.6
                 onTitleClicked: artistView.seeAll("artists/" + artistView.artist.id + "/" + modelData.id, title)
                 onOpened: function(x) { artistView.openItem(x) }
                 onPlayed: function(x) { artistView.playItem(x) }

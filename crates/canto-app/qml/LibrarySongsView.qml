@@ -6,9 +6,13 @@ Item {
     id: songsView
     property string heading: ""
     property var all: []
+    // Filled when it is looked at for the first time
+    property bool seen: false
+    onVisibleChanged: if (visible) seen = true
+    Component.onCompleted: if (visible) seen = true
     property string order: "" // column, and "-" before it for the other way round
     readonly property var tracks: {
-        var words = find.text.trim().toLocaleLowerCase().split(/\s+/), list = all
+        var words = find.text.trim().toLocaleLowerCase().split(/\s+/), list = seen ? all : []
         if (words[0]) list = list.filter(function(t) { var text = (t.title + " " + t.artist + " " + t.album).toLocaleLowerCase(); return words.every(function(w) { return text.indexOf(w) >= 0 }) })
         if (!order) return list
         var down = order[0] === "-" ? -1 : 1, key = order.replace("-", "")

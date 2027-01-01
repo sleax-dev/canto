@@ -46,14 +46,25 @@ pub struct AppleMusicClient {
     base: String,
 }
 
+fn connect() -> reqwest::Client {
+    reqwest::Client::builder()
+        .user_agent(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+        )
+        .pool_idle_timeout(std::time::Duration::from_secs(300))
+        .http2_keep_alive_interval(std::time::Duration::from_secs(30)) // notices a connection that died in standby
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(20))
+        .build()
+        .expect("build reqwest client")
+}
+
 impl AppleMusicClient {
+    /// Every request shares the same connections: a new one for each would cost a handshake every time
     pub fn new() -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-            )
-            .build()
-            .expect("build reqwest client");
+        static SHARED: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(connect);
+        // Each test has a runtime of its own, and connections belong to the runtime that opened them
+        let http = if cfg!(test) { connect() } else { SHARED.clone() };
         Self { http, base: AMP_API_BASE.into() }
     }
 

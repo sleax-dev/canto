@@ -2,17 +2,6 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="tr" sourcelanguage="en">
     <context>
-        <name>AlbumCard</name>
-        <message>
-            <source>Play</source>
-            <translation>Çal</translation>
-        </message>
-        <message>
-            <source>More</source>
-            <translation>Diğer</translation>
-        </message>
-    </context>
-    <context>
         <name>ArtistDetailView</name>
         <message>
             <source>Shuffle play</source>
@@ -427,6 +416,17 @@
         <message>
             <source>“%1” created in Apple Music</source>
             <translation>“%1” Apple Music'te oluşturuldu</translation>
+        </message>
+    </context>
+    <context>
+        <name>CardButtons</name>
+        <message>
+            <source>Play</source>
+            <translation>Çal</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Diğer</translation>
         </message>
     </context>
     <context>
@@ -2458,17 +2458,6 @@
             <translation>
                 <numerusform>%n dakika</numerusform>
             </translation>
-        </message>
-    </context>
-    <context>
-        <name>TopPickCard</name>
-        <message>
-            <source>Play</source>
-            <translation>Çal</translation>
-        </message>
-        <message>
-            <source>More</source>
-            <translation>Diğer</translation>
         </message>
     </context>
     <context>

@@ -723,6 +723,7 @@ mod tests {
         assert!(other.join("profile-1.png").exists());
         db.remove_profile_photo(&mine.join("profile-1.png"));
         assert!(!mine.join("profile-1.png").exists());
+        drop(db); // Windows keeps the folder while the file in it is open
         std::fs::remove_dir_all(root).unwrap();
     }
 

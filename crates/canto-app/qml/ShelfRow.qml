@@ -8,6 +8,10 @@ ColumnLayout {
     property var items: []
     property real tile: 180
     property bool link: false
+    property bool near: true // close enough to the screen to be filled
+    property bool filled: false
+    onNearChanged: if (near) filled = true
+    Component.onCompleted: if (near) filled = true
     signal titleClicked()
     signal opened(var item)
     signal played(var item)
@@ -18,13 +22,18 @@ ColumnLayout {
     spacing: 12
     SectionTitle { text: shelf.title; link: shelf.link; onClicked: shelf.titleClicked() }
     HorizontalShelf {
+        id: row
+        open: shelf.filled
         Layout.fillWidth: true
         Layout.rightMargin: -36
         shelfHeight: shelf.tile + 48
         Repeater {
             model: shelf.items
-            Loader {
+            ShelfSlot {
                 readonly property var entry: modelData
+                host: row
+                column: index
+                cell: shelf.tile
                 sourceComponent: modelData.kind === "artist" ? artistCard : albumCard
             }
         }

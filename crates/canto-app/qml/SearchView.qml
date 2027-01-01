@@ -155,10 +155,11 @@ SmoothFlickable {
             spacing: 12
             SectionTitle { text: qsTr("Artists"); link: searchView.more; onClicked: searchView.all("artists", text) }
             HorizontalShelf {
+                id: people
                 Layout.fillWidth: true
                 Layout.rightMargin: -36
                 shelfHeight: searchView.tile + 34
-                Repeater { model: searchView.artists; ArtistCard { width: searchView.tile; artist: modelData; onClicked: Nav.artistRequested({ artistId: modelData.id }) } }
+                Repeater { model: searchView.artists; ShelfSlot { host: people; column: index; cell: searchView.tile; sourceComponent: ArtistCard { artist: modelData; onClicked: Nav.artistRequested({ artistId: modelData.id }) } } }
             }
         }
         ResultShelf {
@@ -188,17 +189,23 @@ SmoothFlickable {
         spacing: 12
         SectionTitle { text: shelf.title; link: searchView.more; onClicked: searchView.all(shelf.kind, shelf.title) }
         HorizontalShelf {
+            id: found
             Layout.fillWidth: true
             Layout.rightMargin: -36
             shelfHeight: searchView.tile + 48
             Repeater {
                 model: shelf.items
-                AlbumCard {
-                    cardWidth: searchView.tile
-                    albumData: modelData
-                    onClicked: shelf.opened(modelData)
-                    onPlayClicked: shelf.played(modelData)
-                    onMenuRequested: function(_, gx, gy) { shelf.menu(modelData, gx, gy) }
+                ShelfSlot {
+                    host: found
+                    column: index
+                    cell: searchView.tile
+                    sourceComponent: AlbumCard {
+                        cardWidth: searchView.tile
+                        albumData: modelData
+                        onClicked: shelf.opened(modelData)
+                        onPlayClicked: shelf.played(modelData)
+                        onMenuRequested: function(_, gx, gy) { shelf.menu(modelData, gx, gy) }
+                    }
                 }
             }
         }

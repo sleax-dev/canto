@@ -40,7 +40,10 @@ pub async fn fetch_synced_lyrics(
         }
     }
 
-    let client = reqwest::Client::builder().user_agent("Canto/0.1.0 (https://github.com/sleax-dev/canto)").build()?;
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("Canto/", env!("CARGO_PKG_VERSION"), " (https://github.com/sleax-dev/canto)"))
+        .timeout(std::time::Duration::from_secs(15))
+        .build()?;
 
     let mut url = format!(
         "https://lrclib.net/api/get?track_name={}&artist_name={}",

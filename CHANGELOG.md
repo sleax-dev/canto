@@ -8,6 +8,10 @@
 
 **Better**
 
+- Jumping forwards and back in a song no longer waits for the network
+- The next but one and the previous song are ready too, and lyrics are there when a song begins
+- Uses about half the memory after a while, half the graphics memory for covers, and draws nothing while music is paused
+- Pages load faster: one lasting, compressed connection instead of a new one for every request
 - If the part that plays Apple Music ever crashes, it comes back and goes on at the same second
 - Covers and music in folders with `#`, `%` or `?` in their name are found
 

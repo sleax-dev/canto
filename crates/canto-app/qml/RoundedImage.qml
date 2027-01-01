@@ -26,6 +26,7 @@ Item {
     Image {
         id: img
         anchors.fill: parent
+        visible: !rImg.useShader
         source: rImg.address
         sourceSize: rImg.pixels ? Qt.size(rImg.pixels, rImg.pixels) : undefined
         fillMode: Image.PreserveAspectCrop
@@ -45,21 +46,17 @@ Item {
         }
     }
 
-    ShaderEffectSource {
-        id: imgSrc
-        visible: false
-        live: rImg.visible && rImg.useShader
-        sourceItem: img
-        hideSource: rImg.useShader
-    }
-
+    // Reads the texture of the picture itself: a copy for every cover doubled the memory of the graphics card
     ShaderEffect {
         anchors.fill: parent
         visible: rImg.useShader && img.status === Image.Ready
-        property variant source: imgSrc
+        supportsAtlasTextures: true
+        property Image source: img
         property real u_radiusTop: rImg.radiusTop
         property real u_radiusBottom: rImg.radiusBottom
         property size u_size: Qt.size(Math.max(4, rImg.width), Math.max(4, rImg.height))
+        readonly property real shape: img.implicitWidth * height / Math.max(1, img.implicitHeight * width)
+        property size u_crop: Qt.size(Math.min(1, 1 / shape), Math.min(1, shape))
         fragmentShader: "qrc:/canto/shaders/rounded_image.frag.qsb"
     }
 }

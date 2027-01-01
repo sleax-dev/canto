@@ -6,6 +6,10 @@ Item {
     id: artistsView
     property var tracks: []
     property var albums: []
+    // Filled when it is looked at for the first time
+    property bool seen: false
+    onVisibleChanged: if (visible) seen = true
+    Component.onCompleted: if (visible) seen = true
     property string currentTrackId: ""
     property bool isPlaying: false
     property string selectedArtist: ""
@@ -18,7 +22,7 @@ Item {
     property var artistGroups: {
         var map = {}
         var list = []
-        var src = artistsView.tracks || []
+        var src = seen ? artistsView.tracks || [] : []
         for (var i = 0; i < src.length; i++) {
             var t = src[i]
             var name = (t.artist && t.artist.length > 0) ? t.artist : qsTr("Unknown Artist")

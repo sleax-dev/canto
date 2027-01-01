@@ -112,7 +112,7 @@ Item {
         // So slow that 30 steps a second look the same as 240, at a fraction of the GPU work
         Timer {
             interval: 33; repeat: true
-            running: overlay.visible && !overlay.reducedMotion
+            running: overlay.visible && overlay.isPlaying && !overlay.reducedMotion // a paused song holds its light still
             onTriggered: mesh.u_time += 0.033 * 4.9
         }
     }
@@ -130,7 +130,7 @@ Item {
         Image {
             id: bigImage
             anchors.fill: parent
-            source: overlay.immersive ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
+            source: overlay.immersive && overlay.visible ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             retainWhileLoading: true

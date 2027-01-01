@@ -160,4 +160,10 @@ QtObject {
             return fallback
         }
     }
+
+    // How icons move, see SfIcon
+    readonly property Component iconJump: Component { SequentialAnimation { id: jump; property Item icon; running: true; onStopped: { icon.hop = 1; destroy() } NumberAnimation { target: jump.icon; property: "hop"; to: 0.82; duration: 80; easing.type: Easing.OutQuad } NumberAnimation { target: jump.icon; property: "hop"; to: 1; duration: 340; easing.type: Easing.OutBack; easing.overshoot: 3.2 } } }
+    readonly property Component iconNudge: Component { SequentialAnimation { id: nudge; property Item icon; running: true; onStopped: { icon.shift = 0; destroy() } NumberAnimation { target: nudge.icon; property: "shift"; to: nudge.icon ? nudge.icon.heading * nudge.icon.width * 0.18 : 0; duration: 90; easing.type: Easing.OutQuad } NumberAnimation { target: nudge.icon; property: "shift"; to: 0; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 2.4 } } }
+    readonly property Component iconSpin: Component { NumberAnimation { property Item icon; target: icon; property: "turn"; from: 0; to: icon && icon.name === "settings" ? 90 : 180; duration: 460; easing.type: Easing.OutCubic; running: true; onStopped: { icon.turn = 0; destroy() } } }
+    readonly property Component iconSwap: Component { NumberAnimation { property Item icon; target: icon; property: "hop"; from: 0.6; to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2; running: true; onStopped: { icon.hop = 1; destroy() } } }
 }

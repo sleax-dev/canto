@@ -72,11 +72,20 @@ impl qobject::CantoBackend {
             return;
         }
         self.as_mut().rust_mut().lyrics_track_id = track.id.clone();
+        if let Some((_, known)) = self.rust().lyrics_ready.iter().find(|(id, _)| *id == track.id) {
+            let known = QString::from(known);
+            self.as_mut().set_lyrics_json(known);
+            return;
+        }
         self.as_mut().set_lyrics_json(QString::from(
             "{\"loading\":true,\"synced\":false,\"lines\":[],\"plain\":\"\",\"sourceLabel\":\"\"}",
         ));
 
-        let signed_in = *self.as_ref().apple_signed_in();
+        self.ask_lyrics(track);
+    }
+
+    fn ask_lyrics(&self, track: &Track) {
+        let signed_in = *self.apple_signed_in();
         let tx = self.rust().bg_tx.clone();
         let session = self.rust().apple_session.clone();
         let t = track.clone();
@@ -897,8 +906,12 @@ impl qobject::CantoBackend {
     /// Lets Apple's player get the following song ready
     pub(super) fn announce_next(self: Pin<&mut Self>) {
         let next = self.upcoming().filter(|t| t.source == TrackSource::AppleMusic && t.apple_id.is_some());
-        let json = next.map_or("null".to_string(), |t| song_facts(&t).to_string());
+        let json = next.as_ref().map_or("null".to_string(), |t| song_facts(t).to_string());
         if self.apple_next_json().to_string() != json {
+            // Its lyrics are there when it begins
+            if let Some(t) = next.filter(|t| !self.rust().lyrics_ready.iter().any(|(id, _)| *id == t.id)) {
+                self.ask_lyrics(&t);
+            }
             self.set_apple_next_json(QString::from(&json));
         }
     }

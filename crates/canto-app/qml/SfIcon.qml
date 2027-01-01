@@ -16,18 +16,17 @@ Item {
     property real turn: 0
     property real shift: 0
     readonly property int heading: name === "back" || name === "prev" || name === "chevron-left" ? -1 : name === "next" || name === "chevron-right" ? 1 : 0
+    property QtObject motion: null // the animations live in Theme and exist only while they run
+    function move(kind) {
+        if (motion) motion.stop()
+        motion = kind.createObject(icon, { icon: icon })
+    }
     function bounce() {
         if (Theme.reducedMotion) return
-        if (heading) nudge.restart()
-        else if (name === "settings" || name.indexOf("repeat") === 0) spin.restart()
-        else jump.restart()
+        move(heading ? Theme.iconNudge : name === "settings" || name.indexOf("repeat") === 0 ? Theme.iconSpin : Theme.iconJump)
     }
     // Play to pause, star to filled star: the new shape grows in
-    onNameChanged: if (!Theme.reducedMotion && visible && width > 0) swap.restart()
-    SequentialAnimation { id: jump; NumberAnimation { target: icon; property: "hop"; to: 0.82; duration: 80; easing.type: Easing.OutQuad } NumberAnimation { target: icon; property: "hop"; to: 1; duration: 340; easing.type: Easing.OutBack; easing.overshoot: 3.2 } }
-    SequentialAnimation { id: nudge; NumberAnimation { target: icon; property: "shift"; to: icon.heading * icon.width * 0.18; duration: 90; easing.type: Easing.OutQuad } NumberAnimation { target: icon; property: "shift"; to: 0; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 2.4 } }
-    NumberAnimation { id: spin; target: icon; property: "turn"; from: 0; to: icon.name === "settings" ? 90 : 180; duration: 460; easing.type: Easing.OutCubic; onFinished: icon.turn = 0 }
-    NumberAnimation { id: swap; target: icon; property: "hop"; from: 0.6; to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2 }
+    onNameChanged: if (!Theme.reducedMotion && visible && width > 0) move(Theme.iconSwap)
 
     readonly property var spec: {
         switch (icon.name) {

@@ -9,6 +9,11 @@ Item {
     property real spacing: 20
     property real scrollStep: Math.max(200, width * 0.8)
 
+    property bool open: true // false while it is far below the screen
+    property real reach: 0 // how far its places are filled
+    readonly property real wanted: Math.max(scrollX, targetX) + width * 1.5
+    onWantedChanged: reach = Math.max(reach, wanted)
+
     property real scrollX: 0
     property real targetX: 0
     property bool smoothActive: false

@@ -27,7 +27,7 @@ QtObject {
     signal likelyNext(var item)
     signal likelySong(var track)
     property var restingSong: null
-    property Timer songRest: Timer { interval: 350; onTriggered: if (Nav.restingSong) Nav.likelySong(Nav.restingSong) }
+    property Timer songRest: Timer { interval: 150; onTriggered: if (Nav.restingSong) Nav.likelySong(Nav.restingSong) }
     function hoverSong(track, on) {
         if (on) { restingSong = track; songRest.restart() }
         else if (restingSong === track) { restingSong = null; songRest.stop() }

@@ -96,6 +96,8 @@ SmoothFlickable {
 
                 // Songs: four rows per column, scrolled sideways
                 HorizontalShelf {
+                    id: songRow
+                    open: section.filled
                     visible: section.sec.layout === "tracks" && !view.single
                     Layout.fillWidth: true
                     Layout.rightMargin: -36
@@ -106,14 +108,18 @@ SmoothFlickable {
                         columnSpacing: 20
                         Repeater {
                             model: section.filled && section.sec.layout === "tracks" && !view.single ? section.sec.tracks : []
-                            TrackTile {
-                                width: view.hero
+                            ShelfSlot {
+                                host: songRow
+                                column: Math.floor(index / 4)
+                                cell: view.hero
                                 height: 54
-                                track: modelData
-                                currentTrackId: view.currentTrackId
-                                isPlaying: view.isPlaying
-                                onPlayed: view.playTrackList(section.sec.tracks, index, false)
-                                onMenuRequested: function(gx, gy) { view.openTrackMenu(modelData, gx, gy) }
+                                sourceComponent: TrackTile {
+                                    track: modelData
+                                    currentTrackId: view.currentTrackId
+                                    isPlaying: view.isPlaying
+                                    onPlayed: view.playTrackList(section.sec.tracks, index, false)
+                                    onMenuRequested: function(gx, gy) { view.openTrackMenu(modelData, gx, gy) }
+                                }
                             }
                         }
                     }
@@ -137,6 +143,8 @@ SmoothFlickable {
                 }
 
                 HorizontalShelf {
+                    id: cardRow
+                    open: section.filled
                     visible: !section.grid && section.sec.layout !== "tracks"
                     Layout.fillWidth: true
                     Layout.rightMargin: -36
@@ -144,18 +152,23 @@ SmoothFlickable {
                                : section.sec.layout === "wide" ? 2 * 104 + 12 : view.tile + 50
                     Repeater {
                         model: section.filled && !section.grid && section.sec.layout === "square" ? section.sec.items : []
-                        AlbumCard {
-                            cardWidth: view.tile
-                            albumData: modelData
-                            playable: modelData.kind !== "page" && modelData.kind !== "artist"
-                            onClicked: view.openItem(modelData)
-                            onPlayClicked: view.playItem(modelData)
-                            onMenuRequested: function(_, gx, gy) { view.openItemMenu(modelData, gx, gy) }
+                        ShelfSlot {
+                            host: cardRow
+                            column: index
+                            cell: view.tile
+                            sourceComponent: AlbumCard {
+                                cardWidth: view.tile
+                                albumData: modelData
+                                playable: modelData.kind !== "page" && modelData.kind !== "artist"
+                                onClicked: view.openItem(modelData)
+                                onPlayClicked: view.playItem(modelData)
+                                onMenuRequested: function(_, gx, gy) { view.openItemMenu(modelData, gx, gy) }
+                            }
                         }
                     }
                     Repeater {
                         model: section.filled && !section.grid && section.sec.layout === "hero" ? section.sec.items : []
-                        HeroCard { width: view.hero; item: modelData; onClicked: view.openItem(modelData) }
+                        ShelfSlot { host: cardRow; column: index; cell: view.hero; sourceComponent: HeroCard { item: modelData; onClicked: view.openItem(modelData) } }
                     }
                     Grid {
                         visible: section.sec.layout === "wide"
@@ -165,7 +178,7 @@ SmoothFlickable {
                         rowSpacing: 12
                         Repeater {
                             model: section.filled && !section.grid && section.sec.layout === "wide" ? section.sec.items : []
-                            WideCard { width: view.hero; item: modelData; onClicked: view.openItem(modelData) }
+                            ShelfSlot { host: cardRow; column: Math.floor(index / 2); cell: view.hero; height: 104; sourceComponent: WideCard { item: modelData; onClicked: view.openItem(modelData) } }
                         }
                     }
                 }

@@ -119,18 +119,24 @@ SmoothFlickable {
             spacing: 12
             SectionTitle { text: homeView.recommendations.length ? qsTr("Top Picks for You") : qsTr("Top Picks") }
             HorizontalShelf {
+                id: picks
                 Layout.fillWidth: true
                 Layout.rightMargin: -36
                 shelfHeight: Math.round(homeView.pickWidth * 4 / 3)
                 Repeater {
                     model: homeView.topPicks
-                    TopPickCard {
-                        cardWidth: homeView.pickWidth
-                        eyebrow: modelData.label
-                        cardData: modelData.data
-                        onClicked: homeView.open(modelData.data)
-                        onPlayClicked: homeView.play(modelData.data)
-                        onMenuRequested: function(gx, gy) { homeView.menu(modelData.data, gx, gy) }
+                    ShelfSlot {
+                        host: picks
+                        column: index
+                        cell: homeView.pickWidth
+                        sourceComponent: TopPickCard {
+                            cardWidth: homeView.pickWidth
+                            eyebrow: modelData.label
+                            cardData: modelData.data
+                            onClicked: homeView.open(modelData.data)
+                            onPlayClicked: homeView.play(modelData.data)
+                            onMenuRequested: function(gx, gy) { homeView.menu(modelData.data, gx, gy) }
+                        }
                     }
                 }
             }
@@ -142,17 +148,24 @@ SmoothFlickable {
             spacing: 12
             SectionTitle { text: qsTr("Recently Played") }
             HorizontalShelf {
+                id: played
+                open: parent.visible
                 Layout.fillWidth: true
                 Layout.rightMargin: -36
                 shelfHeight: homeView.tile + 48
                 Repeater {
                     model: homeView.recentPlayed.slice(0, 14)
-                    AlbumCard {
-                        cardWidth: homeView.tile
-                        albumData: modelData
-                        onClicked: homeView.playTrackList(homeView.recentPlayed, index, false)
-                        onPlayClicked: homeView.playTrackList(homeView.recentPlayed, index, false)
-                        onMenuRequested: function(_, gx, gy) { homeView.openTrackMenu(modelData, gx, gy) }
+                    ShelfSlot {
+                        host: played
+                        column: index
+                        cell: homeView.tile
+                        sourceComponent: AlbumCard {
+                            cardWidth: homeView.tile
+                            albumData: modelData
+                            onClicked: homeView.playTrackList(homeView.recentPlayed, index, false)
+                            onPlayClicked: homeView.playTrackList(homeView.recentPlayed, index, false)
+                            onMenuRequested: function(_, gx, gy) { homeView.openTrackMenu(modelData, gx, gy) }
+                        }
                     }
                 }
             }
@@ -197,6 +210,7 @@ SmoothFlickable {
     component Shelf: ShelfRow {
         visible: items.length > 0 && !homeView.waiting
         tile: homeView.tile
+        near: y < homeView.contentY + homeView.height * 1.6
         onOpened: function(x) { homeView.open(x) }
         onPlayed: function(x) { homeView.play(x) }
         onMenuRequested: function(x, gx, gy) { homeView.menu(x, gx, gy) }

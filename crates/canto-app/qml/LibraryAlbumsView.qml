@@ -7,6 +7,10 @@ Item {
     property bool byTitle: false
     readonly property real tile: Theme.tileWidth(width, width > 1150 ? 6 : 5, 20, 140, 210)
     property var albums: []
+    // Filled when it is looked at for the first time
+    property bool seen: false
+    onVisibleChanged: if (visible) seen = true
+    Component.onCompleted: if (visible) seen = true
 
     signal openAlbum(var album)
     signal playAlbum(var album)
@@ -29,6 +33,7 @@ Item {
         return grey ? 2 + c.hslLightness : c.hslHue
     }
     property var filteredAlbums: {
+        if (!seen) return []
         var list = localOnly ? albums.filter(function(a) { return a.source === "local" }) : albums.slice()
         var by = order || (byTitle ? "title" : "")
         if (!by) return list

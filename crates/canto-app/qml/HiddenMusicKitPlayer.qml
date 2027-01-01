@@ -69,16 +69,49 @@ window.__CANTO_NEXT = null; window.__CANTO_ADV = ""; window.__CANTO_WANT = false
     if (!kept) kept = real.call(window, url).then(function(r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(function() { kept = null; return null; });
     return kept;
   };
-  window.fetch = function(what) {
-    var args = arguments, address = String(what && what.url || what);
+  window.__cantoFetch = function(url, range) { return real.call(window, url, { headers: { Range: range } }); };
+  window.fetch = function(what, how) {
+    var args = arguments, address = String(what && what.url || what), range = how && how.headers && how.headers.get && how.headers.get("Range");
+    if (range) return window.__cantoPiece(address, range).then(function(bytes) { return new Response(bytes.slice(0), { status: 206 }); });
     if (!kept || address.split("?")[0] !== url) return real.apply(window, args);
     return kept.then(function(bytes) { return bytes ? new Response(bytes.slice(0), { status: 200 }) : real.apply(window, args); });
   };
 })();
-// The list of pieces of a prepared song, into the cache of the browser
-window.__cantoWarm = function(item) {
+// The pieces of a song that have arrived. At every jump MusicKit asks for the first and then for the wanted one
+// again; from here both come at once. Still protected, in memory only, and never more than a few songs.
+window.__CANTO_FILES = []; window.__CANTO_FILE = "";
+window.__cantoPiece = function(url, range) {
+  var files = window.__CANTO_FILES, name = url.split("?")[0], file = files.filter(function(f) { return f.name === name; })[0];
+  if (file) files.splice(files.indexOf(file), 1); else file = { name: name, size: 0, pieces: {} };
+  files.push(file);
+  if (!file.pieces[range]) {
+    file.pieces[range] = window.__cantoFetch(url, range).then(function(r) { if (!r.ok) throw new Error("piece " + r.status); return r.arrayBuffer(); });
+    file.pieces[range].then(function(bytes) {
+      file.size += bytes.byteLength;
+      for (var i = 0, sum = files.reduce(function(n, f) { return n + f.size; }, 0); i < files.length - 1 && sum > 2e7; )
+        if (files[i].name === window.__CANTO_FILE) i++; else sum -= files.splice(i, 1)[0].size;
+    }, function() { delete file.pieces[range]; });
+  }
+  return file.pieces[range];
+};
+// The rest of the playing song, one piece after the other
+window.__cantoFill = async function() {
+  var p = window.__cantoPlayback(), b = p && p._currentPlayer && p._currentPlayer._buffer, list = b && b.segments;
+  var name = list && list.length && list[0].range && list[0].url ? list[0].url.split("?")[0] : "";
+  if (!name || name === window.__CANTO_FILE) return;
+  window.__CANTO_FILE = name;
+  for (var i = 0; i < list.length && window.__CANTO_FILE === name; i++) try { await window.__cantoPiece(list[i].url, list[i].range); } catch (_) { await new Promise(function(r) { setTimeout(r, 2000); }); }
+};
+// The list of pieces of a prepared song and the two it begins with
+window.__cantoWarm = async function(item) {
   var found = (item && item.assets || []).filter(function(a) { return String(a.flavor).indexOf("28:") === 0; })[0];
-  return found && found.URL ? fetch(found.URL).then(function(r) { return r.text(); }).catch(function() {}) : null;
+  if (!found || !found.URL) return;
+  try {
+    var text = await (await fetch(found.URL)).text(), head = /#EXT-X-MAP:URI="([^"]*)",BYTERANGE="([0-9]+)@([0-9]+)"/.exec(text), first = /#EXT-X-BYTERANGE:([0-9]+)@([0-9]+)/.exec(text);
+    if (!head || !first) return;
+    var file = found.URL.replace(found.URL.split("/").pop(), head[1]);
+    [[head[2], head[3]], [first[1], first[2]]].forEach(function(r) { window.__cantoPiece(file, "bytes=" + Number(r[1]) + "-" + (Number(r[1]) + Number(r[0]) - 1)).catch(function() {}); });
+  } catch (_) {}
 };
 window.__cantoItem = function(s) {
   // With the facts Canto already has, MusicKit does not ask for them first
@@ -97,7 +130,8 @@ window.__cantoPlayback = function() { var mk = window.__CANTO_MK, s = mk && mk._
 // Keys and the first seconds of a song that will probably be played next
 window.__cantoPrepare = async function(s) {
   var known = window.__CANTO_PREP, p = window.__cantoPlayback(), item = window.__cantoItem(s);
-  if (!p || !p.prepareToPlay || !item || known[s.id] || window.__CANTO_PREPARING) return;
+  if (!p || !p.prepareToPlay || !item || known[s.id]) return;
+  if (window.__CANTO_PREPARING) { window.__CANTO_PREP_NEXT = s; return; }
   window.__CANTO_PREPARING = true;
   try {
     await p.prepareToPlay(item);
@@ -108,7 +142,19 @@ window.__cantoPrepare = async function(s) {
     setTimeout(function() { delete known[s.id]; }, 240000); // the addresses in it do not live forever
   } catch (_) {}
   window.__CANTO_PREPARING = false;
+  var waiting = window.__CANTO_PREP_NEXT;
+  window.__CANTO_PREP_NEXT = null;
+  if (waiting) window.__cantoPrepare(waiting);
 };
+// Skipping twice or going back: these are ready too, once the playing song has what it needs
+window.__CANTO_NEAR = [];
+setInterval(function() {
+  var mk = window.__CANTO_MK;
+  if (!mk || !mk.isPlaying || mk.currentPlaybackTime < 4) return;
+  window.__cantoFill();
+  var s = window.__CANTO_PREPARING ? null : window.__CANTO_NEAR.filter(function(n) { return n && n.id && !window.__CANTO_PREP[n.id]; })[0];
+  if (s) window.__cantoPrepare(s);
+}, 1500);
 // The song that was open when Canto was closed: ready, but silent
 window.__cantoRestore = async function(s, at) {
   var mk = window.__CANTO_MK;
@@ -244,6 +290,8 @@ window.__cantoOver = function() {
     property var nextSong: null
     property var restoredSong: null // {song, at}
     onNextSongChanged: if (webLoader.item) webLoader.item.applyNext()
+    property var nearSongs: [] // the one after the next, and the one before
+    onNearSongsChanged: if (webLoader.item) webLoader.item.applyNear()
     function prepare(song) { if (webLoader.item) webLoader.item.prepare(song) }
     signal trackEnded()
     signal radioItem(string id, string title, string artist, string artwork)
@@ -268,11 +316,22 @@ window.__cantoOver = function() {
     property bool reloading: false
     function revive() {
         gone = !!order
+        born = Date.now()
         reloading = true
         Qt.callLater(function() {
             hiddenPlayer.reloading = false
             if (hiddenPlayer.gone && hiddenPlayer.sounding && webLoader.item) webLoader.item.executeCommand({ action: "play" })
         })
+    }
+
+    // A page that has been open for hours gets slow. It is made new while nobody listens, with the song ready.
+    property double born: Date.now()
+    property double quietSince: Date.now()
+    onSoundingChanged: quietSince = Date.now()
+    Timer {
+        interval: 60000; repeat: true
+        running: hiddenPlayer.appleSignedIn && !hiddenPlayer.sounding
+        onTriggered: if (hiddenPlayer.order && Date.now() - hiddenPlayer.born > 7200000 && Date.now() - hiddenPlayer.quietSince > 300000) hiddenPlayer.revive()
     }
 
     Loader {
@@ -442,6 +501,9 @@ window.__cantoOver = function() {
             function applyNext() {
                 if (mkReady) audioWeb.runJavaScript("window.__cantoSetNext(" + JSON.stringify(hiddenPlayer.nextSong || null) + ")")
             }
+            function applyNear() {
+                if (mkReady) audioWeb.runJavaScript("window.__CANTO_NEAR = " + JSON.stringify(hiddenPlayer.nearSongs))
+            }
             function prepare(song) {
                 if (mkReady) audioWeb.runJavaScript("window.__cantoPrepare(" + JSON.stringify(song) + ")")
             }
@@ -467,10 +529,13 @@ window.__cantoOver = function() {
                                             var c = pendingCmd
                                             pendingCmd = null
                                             executeCommand(c)
+                                        } else if (hiddenPlayer.gone && hiddenPlayer.order.song) {
+                                            audioWeb.runJavaScript("window.__cantoRestore(" + JSON.stringify(hiddenPlayer.order.song) + "," + hiddenPlayer.place / 1000 + ")")
                                         } else if (hiddenPlayer.restoredSong) {
                                             audioWeb.runJavaScript("window.__cantoRestore(" + JSON.stringify(hiddenPlayer.restoredSong.song) + "," + Number(hiddenPlayer.restoredSong.at) + ")")
                                         }
                                         applyNext()
+                                        applyNear()
                                     }
                                     if (st.ready && !st.loading && !hiddenPlayer.gone) {
                                         var moved = hiddenPlayer.nowPlayingId !== (st.id || "")

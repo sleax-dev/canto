@@ -9,7 +9,7 @@ Item {
     readonly property var pal: cardData.palette && cardData.palette.length >= 3 ? cardData.palette : ["#3A3A3F", "#C9C9CE", "#FFFFFF"]
     readonly property color base: pal[0]
     readonly property color ink: pal[2]
-    readonly property bool hovered: area.containsMouse || play.containsMouse || more.containsMouse
+    readonly property bool hovered: area.containsMouse || buttons.hovered
     onHoveredChanged: Nav.hover(cardData, hovered)
     signal clicked()
     signal playClicked()
@@ -45,23 +45,12 @@ Item {
     Rectangle { anchors.fill: parent; radius: 12; color: Qt.rgba(0, 0, 0, pick.hovered ? 0.12 : 0); border.width: 1; border.color: Theme.hairline; Behavior on color { ColorAnimation { duration: 140 } } }
 
     // Above the text, so they never cover it
-    IconButton {
-        id: play
-        anchors { left: parent.left; top: parent.top; margins: 10 }
-        opacity: pick.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        icon: "play"; iconSize: 16; iconColor: "#FFFFFF"; label: qsTr("Play")
-        fill: Qt.rgba(0.12, 0.12, 0.13, 0.72); hoverFill: Qt.rgba(0.30, 0.30, 0.32, 0.92)
-        onClicked: pick.playClicked()
-    }
-    IconButton {
-        id: more
-        anchors { right: parent.right; top: parent.top; margins: 10 }
-        opacity: pick.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        icon: "more"; iconSize: 17; iconColor: "#FFFFFF"; label: qsTr("More")
-        fill: Qt.rgba(0.12, 0.12, 0.13, 0.72); hoverFill: Qt.rgba(0.30, 0.30, 0.32, 0.92)
-        onClicked: function(gx, gy) { pick.menuRequested(gx, gy) }
+    CardButtons {
+        id: buttons
+        shown: pick.hovered
+        above: true; margin: 10
+        onPlayed: pick.playClicked()
+        onMenuRequested: function(gx, gy) { pick.menuRequested(gx, gy) }
     }
     MouseArea {
         id: area

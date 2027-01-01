@@ -115,9 +115,17 @@ impl qobject::CantoBackend {
                 self.as_mut().set_status_message(QString::from(&msg));
             }
             BgEvent::LyricsReady { track_id, lyrics } => {
+                let s = serde_json::to_string(&lyrics).unwrap_or_else(|_| "{}".into());
                 if self.rust().lyrics_track_id == track_id {
-                    let s = serde_json::to_string(&lyrics).unwrap_or_else(|_| "{}".into());
                     self.as_mut().set_lyrics_json(QString::from(&s));
+                }
+                if !lyrics.lines.is_empty() {
+                    let mut rust = self.as_mut().rust_mut();
+                    rust.lyrics_ready.retain(|(id, _)| *id != track_id);
+                    rust.lyrics_ready.push_back((track_id, s));
+                    if rust.lyrics_ready.len() > 30 {
+                        rust.lyrics_ready.pop_front();
+                    }
                 }
             }
             BgEvent::DetailFailed(id, msg) => {

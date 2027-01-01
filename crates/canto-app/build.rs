@@ -124,6 +124,8 @@ fn main() {
                 "qml/PagePaper.qml",
                 "qml/PageSkeleton.qml",
                 "qml/ShelfRow.qml",
+                "qml/ShelfSlot.qml",
+                "qml/CardButtons.qml",
                 "qml/ImportDialog.qml",
                 "qml/TrackLine.qml",
                 "qml/ArtistDetailView.qml",
