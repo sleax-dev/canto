@@ -37,7 +37,7 @@ curl -fsSL -o "$tmp/SHA256SUMS" "$from/SHA256SUMS" || fail "the checksums are mi
 if command -v minisign >/dev/null; then
     minisign -Vqm "$tmp/$name" -P "$key" || fail "the signature does not match, nothing was installed"
 else
-    (cd "$tmp" && sha256sum -c --quiet SHA256SUMS) || fail "the checksum does not match, nothing was installed"
+    (cd "$tmp" && sha256sum -c --quiet --ignore-missing SHA256SUMS) || fail "the checksum does not match, nothing was installed"
 fi
 
 mkdir -p "$bin" "$data/applications" "$data/icons/hicolor/scalable/apps"

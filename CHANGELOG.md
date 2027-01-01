@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+**New**
+
+- Canto for Windows 10 and 11, with the same design and features: a setup program in English and Turkish, updates from inside the app, media keys and the system's media controls
+
+**Better**
+
+- If the part that plays Apple Music ever crashes, it comes back and goes on at the same second
+- Covers and music in folders with `#`, `%` or `?` in their name are found
+
 ## 0.1.1
 
 **New**

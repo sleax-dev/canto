@@ -1,6 +1,6 @@
 # Design
 
-Canto should feel familiar to people who know Apple Music and native on a Linux desktop. Flat, calm, fast. No glass effects.
+Canto should feel familiar to people who know Apple Music and native on a Linux or Windows desktop, where it looks exactly the same. Flat, calm, fast. No glass effects.
 
 ## Color
 

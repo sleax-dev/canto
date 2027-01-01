@@ -4,7 +4,7 @@
 
 # Canto
 
-**Apple Music, at home on your Linux desktop.**
+**Apple Music, at home on your desktop. For Linux and Windows.**
 
 A real player instead of a browser tab: your library, lyrics that sing along and gapless songs,<br>next to your own files. Written in Rust and Qt Quick.
 
@@ -23,7 +23,11 @@ A real player instead of a browser tab: your library, lyrics that sing along and
 
 ## Install
 
-**Any distribution (x86_64)**
+**Windows 10 and 11 (64-bit)**
+
+Download `Canto-Setup-x86_64.exe` from the [latest release](https://github.com/sleax-dev/canto/releases/latest) and open it. It installs for your user only and asks for no administrator. Windows may warn about a program it does not know yet: choose **More info > Run anyway**.
+
+**Linux, any distribution (x86_64)**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sleax-dev/canto/main/install.sh | sh
@@ -37,9 +41,9 @@ The script downloads the newest AppImage to `~/.local/bin`, checks its signature
 git clone https://github.com/sleax-dev/canto && cd canto/packaging/linux && makepkg -si
 ```
 
-**Full songs need Widevine.** Apple protects its streams with it. Canto does not include Widevine; it uses the copy that comes with an installed browser: Google Chrome, Brave, Edge, or Firefox once it has played a protected video. Without it you hear previews, and Canto tells you so.
+**Full songs need Widevine.** Apple protects its streams with it. On Windows it is there already, in Microsoft's WebView2. On Linux, Canto does not include Widevine; it uses the copy that comes with an installed browser: Google Chrome, Brave, Edge, or Firefox once it has played a protected video. Without it you hear previews, and Canto tells you so.
 
-The AppImage updates itself. Turn that off, or check by hand, in **Settings > About**.
+The AppImage and the Windows version update themselves. Turn that off, or check by hand, in **Settings > About**.
 
 ## Tour
 
@@ -103,9 +107,9 @@ The AppImage updates itself. Turn that off, or check by hand, in **Settings > Ab
 
 **Your desktop**
 
-- Media keys and MPRIS, mini player, start at login, window blur on KDE Plasma
+- Media keys, the media controls of your system, mini player, start at login, window blur on KDE Plasma
 - Discord status with “Listen Along”, ListenBrainz and Last.fm
-- `music.apple.com` links can open in Canto, all others stay in your browser
+- `music.apple.com` links can open in Canto, all others stay in your browser (Linux)
 - English and Turkish, following your system
 - Your own keyboard shortcuts
 
@@ -129,7 +133,7 @@ The AppImage updates itself. Turn that off, or check by hand, in **Settings > Ab
 ## Privacy
 
 - You sign in on Apple's own page. Canto never sees your password, only the token Apple issues for your library.
-- The token, your settings, your listening history and the library are stored on your computer, in `~/.local/share/canto`.
+- The token, your settings, your listening history and the library are stored on your computer: in `~/.local/share/canto` on Linux, in `%APPDATA%\sleax\canto` and `%LOCALAPPDATA%\Sleax\Canto` on Windows.
 - Canto talks to Apple, and to LRCLIB when Apple has no lyrics. GitHub is asked for updates once a day. Discord, ListenBrainz and Last.fm only when you use them.
 - No telemetry, no analytics, no account with us.
 
@@ -154,9 +158,9 @@ Local files are played as they are. Apple's web player streams 256 kbps AAC, so 
 </details>
 
 <details>
-<summary><b>Windows or macOS?</b></summary>
+<summary><b>What about macOS?</b></summary>
 
-Linux only for now. Apple offers its own apps for both.
+Not for now. Apple's own app is at home there.
 </details>
 
 <details>
@@ -168,7 +172,7 @@ That depends on your plan. With an individual subscription Apple plays on one de
 <details>
 <summary><b>How do I remove it?</b></summary>
 
-`sh install.sh --uninstall` removes the program. Your library and settings stay in `~/.local/share/canto` until you delete that folder.
+On Windows, like every other program, in **Settings > Apps**; it asks whether your library should go too. On Linux `sh install.sh --uninstall` removes the program. Your library and settings stay in `~/.local/share/canto` until you delete that folder.
 </details>
 
 ## Build from source
@@ -181,6 +185,8 @@ sudo pacman -S --needed rust gcc qt6-declarative qt6-webengine qt6-shadertools q
 
 cargo run --release
 ```
+
+On Windows you need the MSVC build tools and Qt without WebEngine, plus the unpacked NuGet package `Microsoft.Web.WebView2` with `WEBVIEW2_SDK` pointing to it. `packaging/windows/package.ps1` makes the setup program.
 
 How the parts fit together is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), how things should look and move in [docs/DESIGN.md](docs/DESIGN.md).
 

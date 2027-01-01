@@ -36,4 +36,4 @@ For a new language, copy the command with its code, translate the file with Qt L
 
 ## Releases
 
-Maintainers: set the version in `Cargo.toml` and `packaging/linux/PKGBUILD`, write its section in `CHANGELOG.md`, push a tag `vX.Y.Z`. CI tests, packages, signs and publishes it.
+Maintainers: set the version in `Cargo.toml` and `packaging/linux/PKGBUILD`, write its section in `CHANGELOG.md`, push a tag `vX.Y.Z`. CI tests, packages for Linux and Windows, signs and publishes it.
