@@ -9,22 +9,43 @@ Window {
     property url page: ""
     signal authorized(string userToken)
     width: 480
-    height: 700
-    minimumWidth: 400
+    height: 680
+    // A plain dialog of the main window: one size, and nothing but a close button
+    minimumWidth: width; maximumWidth: width
+    minimumHeight: height; maximumHeight: height
+    flags: Qt.Dialog | Qt.CustomizeWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    modality: Qt.ApplicationModal
+    property string address: ""
+    property bool secure: false
     title: qsTr("Sign in with Apple")
     color: Theme.bgCanvas
 
+    // Where this page really comes from, as a browser would show it
+    Rectangle {
+        id: bar
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: 40
+        color: Theme.dark ? "#2A2A2C" : "#F5F5F7"
+        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.hairline }
+        Row {
+            anchors.centerIn: parent
+            spacing: 7
+            SfIcon { anchors.verticalCenter: parent.verticalCenter; visible: signIn.secure; width: 13; height: 13; name: "lock"; color: Theme.textSecondary }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: signIn.address || qsTr("Connecting to Apple…"); font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textPrimary }
+        }
+    }
+
     Loader {
-        anchors.fill: parent
+        anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: parent.bottom }
         active: signIn.visible && signIn.page.toString().length > 0
         sourceComponent: WebEngineView {
             id: web
             // Nothing is kept: the token is all Canto needs
-            profile: WebEngineProfile { offTheRecord: true }
+            profile: WebEngineProfile { offTheRecord: true; httpAcceptLanguage: Qt.locale().name.replace("_", "-") + ",en;q=0.8" }
+            onUrlChanged: { var m = /^(https?):\/\/([^\/]+)/.exec(url.toString()); signIn.address = m ? m[2] : ""; signIn.secure = !!m && m[1] === "https" }
             url: signIn.page
-            backgroundColor: Theme.bgCanvas
-            // Apple draws this page light only; the engine turns it dark like the rest of Canto
-            settings.forceDarkMode: Theme.dark
+            backgroundColor: "#FFFFFF"
+            // Exactly as Apple draws it: a recolored sign-in page looks like a fake one
             userScripts.collection: [{ name: "canto", injectionPoint: WebEngineScript.DocumentCreation, worldId: WebEngineScript.MainWorld, sourceCode: signIn.script }]
             onJavaScriptConsoleMessage: function(level, message) {
                 if (message.indexOf("canto-token:") === 0) { signIn.close(); signIn.authorized(message.substring(12)) }

@@ -1645,6 +1645,10 @@
             <source>Sign in with Apple</source>
             <translation>Apple ile Giriş Yap</translation>
         </message>
+        <message>
+            <source>Connecting to Apple…</source>
+            <translation>Apple'a bağlanılıyor…</translation>
+        </message>
     </context>
     <context>
         <name>SmartPlaylistDialog</name>
