@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+**Better**
+
+- Memory that is no longer needed goes back to the system (Linux), so Canto stays small when it is open for hours
+
 ## 0.2.0
 
 **New**

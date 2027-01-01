@@ -1,7 +1,7 @@
 # Maintainer: Sleax <https://sleax.dev>
 # Builds the checkout this file lies in: cd packaging/linux && makepkg -si
 pkgname=canto
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Apple Music and local music player for Linux"
 arch=('x86_64')

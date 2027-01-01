@@ -3,6 +3,8 @@
 pub mod canto_bridge;
 pub mod discord_rpc;
 pub mod media_keys;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub mod memory;
 #[cfg_attr(windows, path = "system_windows.rs")]
 pub mod system;
 pub mod updater;
@@ -47,6 +49,8 @@ fn main() {
         println!("canto {}", updater::CURRENT);
         return;
     }
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    memory::keep_small();
     let self_test = prepare_self_test();
     tracing_subscriber::fmt()
         .with_env_filter(
