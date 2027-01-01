@@ -45,7 +45,8 @@ jobs:
           cd dist
           umask 077
           printf '%s\n' "$MINISIGN_KEY" > /tmp/key
-          minisign -S -W -s /tmp/key -m Canto-x86_64.AppImage -t "Canto $GITHUB_REF_NAME"
+          # The key has an empty password; minisign still asks for it
+          printf '\n' | minisign -S -s /tmp/key -m Canto-x86_64.AppImage -t "Canto $GITHUB_REF_NAME"
           rm /tmp/key
           minisign -V -p ../packaging/canto.pub -m Canto-x86_64.AppImage
           sha256sum Canto-x86_64.AppImage > SHA256SUMS
