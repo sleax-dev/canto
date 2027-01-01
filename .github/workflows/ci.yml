@@ -19,7 +19,8 @@ env:
   # Keeps every compiled file. Most of a build is C++ made from the QML files, and few of those change at a time
   RUSTC_WRAPPER: sccache
   SCCACHE_DIR: /__w/canto/canto/.sccache
-  SCCACHE_CACHE_SIZE: 600M
+  SCCACHE_CACHE_SIZE: 1G
+  CARGO_HOME: /__w/canto/canto/.cargo-home
 
 jobs:
   test:
@@ -39,7 +40,12 @@ jobs:
           path: /__w/canto/canto/.sccache
           key: sccache-linux-${{ github.sha }}
           restore-keys: sccache-linux-
-      - uses: Swatinem/rust-cache@v2
+      # The flags of the Arch package, which then only has to be put together
+      - name: Compile as released
+        run: |
+          for conf in /etc/makepkg.conf /etc/makepkg.conf.d/*.conf; do . "$conf"; done
+          for flags in CFLAGS CXXFLAGS RUSTFLAGS; do echo "$flags=$(echo ${!flags})" >> "$GITHUB_ENV"; done
+        shell: bash
       - run: cargo fmt --all --check
       # As released, so the package can take what was compiled here
       - run: cargo clippy --release --workspace --all-targets --locked -- -D warnings

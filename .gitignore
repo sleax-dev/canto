@@ -8,3 +8,4 @@
 /dist
 /build-appimage
 /.sccache
+/.cargo-home
