@@ -22,7 +22,7 @@ jobs:
         run: >
           pacman -Syu --noconfirm --needed base-devel git rust qt6-declarative qt6-webengine qt6-shadertools qt6-tools
           qt6-svg kwindowsystem alsa-lib desktop-file-utils shellcheck
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings

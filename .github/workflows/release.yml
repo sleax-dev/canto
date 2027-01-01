@@ -21,7 +21,7 @@ jobs:
         run: >
           pacman -Syu --noconfirm --needed base-devel git rust qt6-declarative qt6-webengine qt6-shadertools qt6-tools
           qt6-svg qt6-wayland kwindowsystem alsa-lib pipewire pipewire-alsa libpulse mesa xorg-server-xvfb wget patchelf strace zsync minisign
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: The tag, the crate, the package and the changelog agree
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -50,7 +50,7 @@ jobs:
           rm /tmp/key
           minisign -V -p ../packaging/canto.pub -m Canto-x86_64.AppImage
           sha256sum Canto-x86_64.AppImage > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -65,7 +65,7 @@ jobs:
       matrix:
         image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "fedora:latest", "opensuse/tumbleweed:latest", "archlinux:latest"]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: dist, path: dist }
       - name: Start it without a screen
         run: |
@@ -80,8 +80,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: dist, path: dist }
       - name: Create the release
         env:
