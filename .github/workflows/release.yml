@@ -64,7 +64,7 @@ jobs:
       matrix:
         image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "fedora:latest", "opensuse/tumbleweed:latest", "archlinux:latest"]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: dist, path: dist }
       - name: Start it without a screen
         run: |
@@ -80,7 +80,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: dist, path: dist }
       - name: Create the release
         env:
