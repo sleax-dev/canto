@@ -18,6 +18,8 @@ Use the bug form. The two things that help most are the version from **Settings 
    cargo test --workspace
    ```
 
+Building the interface for the first time takes a minute. With [sccache](https://github.com/mozilla/sccache) and `RUSTC_WRAPPER=sccache` a change in one QML file afterwards takes seconds.
+
 Tests that talk to Apple are skipped by default: `cargo test -- --ignored` runs them.
 
 Keep a pull request to one thing and say how you tested it. New logic needs a test, a change people can see needs a line in `CHANGELOG.md`.
@@ -36,4 +38,4 @@ For a new language, copy the command with its code, translate the file with Qt L
 
 ## Releases
 
-Maintainers: set the version in `Cargo.toml` and `packaging/linux/PKGBUILD`, write its section in `CHANGELOG.md`, push a tag `vX.Y.Z`. CI tests, packages for Linux and Windows, signs and publishes it.
+Maintainers: set the version in `Cargo.toml` and `packaging/linux/PKGBUILD`, write its section in `CHANGELOG.md`, push, wait until CI is green (the release reuses what it compiled), then push a tag `vX.Y.Z`. CI tests, packages for Linux and Windows, signs and publishes it.

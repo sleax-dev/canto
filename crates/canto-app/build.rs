@@ -22,6 +22,13 @@ fn run(tool: &str, args: &[&std::ffi::OsStr]) {
     assert!(status.success(), "{tool} failed");
 }
 
+/// As old as what it was made from. Otherwise Cargo sees a file that is newer than the last build and makes
+/// everything again, every time.
+fn date_like(made: &Path, source: &Path) {
+    let date = std::fs::metadata(source).and_then(|m| m.modified()).expect("date of a source file");
+    std::fs::File::options().write(true).open(made).and_then(|f| f.set_modified(date)).expect("date of a made file");
+}
+
 fn compile_translations() {
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     std::fs::create_dir_all(dir.join("qml/i18n")).expect("create qml/i18n");
@@ -30,6 +37,7 @@ fn compile_translations() {
         let out = dir.join(format!("qml/i18n/canto_{language}.qm"));
         println!("cargo:rerun-if-changed={}", source.display());
         run("lrelease", &["-silent".as_ref(), source.as_os_str(), "-qm".as_ref(), out.as_os_str()]);
+        date_like(&out, &source);
     }
 }
 
@@ -46,6 +54,7 @@ fn compile_shaders() {
 
         let args = ["--glsl", "100es,300es,330,440", "--hlsl", "50", "-o"].map(std::ffi::OsStr::new);
         run("qsb", &[&args[..], &[dst.as_os_str(), src.as_os_str()]].concat());
+        date_like(&dst, &src);
     }
 }
 
@@ -167,6 +176,8 @@ fn main() {
             ])
             .qml_files(web_page),
     )
+    // By default the whole crate is watched, and every change in Rust would compile all the C++ again
+    .crate_include_root(None)
     .qt_module("Network")
     .qt_module("Quick")
     .qt_module("QuickControls2")

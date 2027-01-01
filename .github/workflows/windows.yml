@@ -3,9 +3,16 @@ name: Windows
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [main]
+    paths: ["crates/**", "packaging/windows/**", "shaders/**", "i18n/**", "Cargo.*", ".github/workflows/windows.yml"]
 
 permissions:
   contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   setup:
@@ -13,6 +20,8 @@ jobs:
     runs-on: windows-2025
     env:
       CARGO_TERM_COLOR: always
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v7
       - uses: jurplel/install-qt-action@v4
@@ -23,6 +32,7 @@ jobs:
           cache: true
           # The last release of the downloader does not know this Qt yet
           aqtsource: git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
       - name: WebView2 headers

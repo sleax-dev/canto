@@ -15,12 +15,12 @@ options=('!lto' '!debug')
 
 build() {
   cd "$startdir/../.."
-  cargo build --release --locked --target-dir "$srcdir/target" -p canto-app
+  cargo build --release --locked --target-dir "${CANTO_TARGET:-$srcdir/target}" -p canto-app
 }
 
 package() {
   cd "$startdir/../.."
-  install -Dm755 "$srcdir/target/release/canto" "$pkgdir/usr/bin/canto"
+  install -Dm755 "${CANTO_TARGET:-$srcdir/target}/release/canto" "$pkgdir/usr/bin/canto"
   install -Dm755 packaging/linux/canto-link "$pkgdir/usr/bin/canto-link"
   install -Dm644 packaging/linux/canto.desktop packaging/linux/canto-link.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 packaging/linux/canto.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
