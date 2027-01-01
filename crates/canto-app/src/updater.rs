@@ -61,7 +61,24 @@ fn own_file() -> Option<PathBuf> {
 }
 
 fn client() -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder().user_agent(concat!("canto/", env!("CARGO_PKG_VERSION"))).build()?)
+    Ok(reqwest::Client::builder()
+        .user_agent(concat!("canto/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .build()?)
+}
+
+/// What to tell the user when looking for updates did not work
+pub fn reason(error: &anyhow::Error) -> &'static str {
+    match error.downcast_ref::<reqwest::Error>() {
+        Some(e) if e.is_connect() || e.is_timeout() => "GitHub cannot be reached. Check your connection",
+        Some(e) => match e.status().map(|s| s.as_u16()) {
+            Some(404) => "No release has been published yet",
+            Some(403 | 429) => "GitHub is answering too many questions right now. Try again in an hour",
+            _ => "GitHub did not answer as expected. Try again later",
+        },
+        None => "GitHub did not answer as expected. Try again later",
+    }
 }
 
 /// Some when there is something newer
@@ -152,6 +169,26 @@ mod tests {
         assert!(!is_newer("v0.1.0", "0.1.0"));
         assert!(!is_newer("v0.0.9", "0.1.0"));
         assert!(!is_newer("nightly", "0.1.0"));
+    }
+
+    #[tokio::test]
+    async fn says_why_looking_for_updates_failed() {
+        let ask = |answer: &'static str| async move {
+            let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}", server.local_addr().unwrap());
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let (mut stream, _) = server.accept().await.unwrap();
+                let _ = stream.read(&mut [0; 2048]).await;
+                stream.write_all(answer.as_bytes()).await.unwrap();
+            });
+            let answer = client().unwrap().get(url).send().await.unwrap().error_for_status();
+            reason(&answer.unwrap_err().into())
+        };
+        assert!(ask("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").await.starts_with("No release"));
+        assert!(ask("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n").await.contains("too many"));
+        let offline = client().unwrap().get("http://127.0.0.1:1").send().await.unwrap_err();
+        assert!(reason(&offline.into()).contains("connection"));
     }
 
     #[test]

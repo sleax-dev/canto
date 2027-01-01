@@ -753,7 +753,7 @@ ApplicationWindow {
         else if (win.canGoBack) win.goBack()
     } }
 
-    // Hidden MusicKit Widevine Audio Engine (never visible!)
+    // Plays Apple's stream; never visible
     HiddenMusicKitPlayer {
         id: hiddenMusicKit
         appleSignedIn: backend.appleSignedIn

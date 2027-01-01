@@ -13,6 +13,10 @@ QtObject {
     }
 
     readonly property var known: [
+        QT_TRANSLATE_NOOP("Backend", "No release has been published yet"),
+        QT_TRANSLATE_NOOP("Backend", "GitHub cannot be reached. Check your connection"),
+        QT_TRANSLATE_NOOP("Backend", "GitHub is answering too many questions right now. Try again in an hour"),
+        QT_TRANSLATE_NOOP("Backend", "GitHub did not answer as expected. Try again later"),
         QT_TRANSLATE_NOOP("Backend", "Cover saved"),
         QT_TRANSLATE_NOOP("Backend", "The cover could not be saved"),
         QT_TRANSLATE_NOOP("Backend", "Listening history deleted"),
@@ -93,7 +97,6 @@ QtObject {
         QT_TRANSLATE_NOOP("Backend", "This song cannot be played right now, skipping to the next"),
         QT_TRANSLATE_NOOP("Backend", "This station cannot be played right now"),
         QT_TRANSLATE_NOOP("Backend", "Unpinned: %1"),
-        QT_TRANSLATE_NOOP("Backend", "Updates could not be checked"),
         QT_TRANSLATE_NOOP("Backend", "Your Apple session has expired. Sign out and in again. Playing the preview"),
         QT_TRANSLATE_NOOP("Backend", "Your library could not be read completely. Try again in a moment"),
         QT_TRANSLATE_NOOP("Backend", "“%1” created in Apple Music")

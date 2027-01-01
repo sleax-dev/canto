@@ -31,6 +31,7 @@
 
 - Switches, choices and equalizer faders look like those of macOS, in your highlight color
 - Songs start about twice as fast, the next one in half a second, and songs that end by themselves join without a gap
+- About half the processor time while music plays, and none when it is paused
 - A song goes on at the second where it was left, without jumping to the start first
 - The light on the lyrics waits for the sound, also after a click on a line
 - Skipping very fast can no longer leave another song playing than the one shown

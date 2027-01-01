@@ -406,11 +406,7 @@ impl qobject::CantoBackend {
                 let text = say("Canto %1 is installed. It starts the next time you open Canto", &[&version]);
                 self.as_mut().set_status_message(QString::from(&text));
             }
-            BgEvent::UpdateFailed(installing) => {
-                let text =
-                    if installing { "The update could not be installed" } else { "Updates could not be checked" };
-                self.as_mut().show_update("error", 0, text);
-            }
+            BgEvent::UpdateFailed(text) => self.as_mut().show_update("error", 0, text),
             BgEvent::PlaylistDeleted(id) => {
                 self.as_mut().forget_playlist(&id);
                 self.as_mut().set_status_message(QString::from("Playlist deleted"));

@@ -276,7 +276,8 @@ Item {
                 Text { anchors.left: parent.left; text: Theme.formatTime(overlay.durationMs * progress.shown); font: remaining.font; color: Qt.rgba(1, 1, 1, 0.55) }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: overlay.previewing ? qsTr("Preview") : overlay.currentTrack.isAtmos ? "Dolby Atmos" : overlay.currentTrack.isHiRes ? "Hi-Res Lossless" : overlay.currentTrack.isLossless ? "Lossless" : ""
+                    // What is heard, not what Apple could deliver: its web stream is AAC whatever the catalog says
+                    text: overlay.previewing ? qsTr("Preview") : overlay.currentTrack.source === "local" ? overlay.currentTrack.qualityBadge || "" : ""
                     font: remaining.font; color: Qt.rgba(1, 1, 1, 0.55)
                 }
                 Text { id: remaining; anchors.right: parent.right; text: "-" + Theme.formatTime(overlay.durationMs * (1 - progress.shown)); font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium; font.features: ({ "tnum": 1 }); color: Qt.rgba(1, 1, 1, 0.55) }

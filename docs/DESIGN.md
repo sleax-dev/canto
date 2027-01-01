@@ -6,7 +6,7 @@ Canto should feel familiar to people who know Apple Music and native on a Linux 
 
 - All colors come from `Theme.qml`. Fills such as `bgSurface1` are translucent layers, so they take the color of what they lie on.
 - An open album, playlist or artist colors the whole window (`Theme.page`). Text on it is only ever white or black.
-- Main buttons are white on dark and black on light. Blue marks where you are; red is for destructive actions.
+- Main buttons are white on dark and black on light. The highlight color (`Theme.accent`, blue unless the user chose another) marks where you are; red is for destructive actions.
 - Dialogs, menus and messages lie on `DialogSurface` or `BlurPanel` and take the color of what is behind them.
 
 ## Layout
@@ -30,7 +30,7 @@ Canto should feel familiar to people who know Apple Music and native on a Linux 
 
 ## Shared pieces
 
-Use these instead of a local version: `SmoothScroll` for every scrolling area, `TrackLine` and `LinkText` for names that lead somewhere, `IconButton`, `PillButton`, `ShelfRow`, `PromptDialog`.
+Use these instead of a local version: `SmoothScroll` for every scrolling area, `TrackLine` and `LinkText` for names that lead somewhere, `IconButton`, `PillButton`, `Toggle`, `Segments`, `Picker`, `FilterField`, `ShelfRow`, `PromptDialog`, `SongArea` for rows that play and can be dragged, `DropSpot` for where they land.
 
 ## Words
 

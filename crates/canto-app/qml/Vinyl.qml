@@ -15,7 +15,7 @@ Item {
         anchors.fill: parent
         property real angle: 0
         rotation: angle
-        FrameAnimation { running: vinyl.playing && vinyl.visible && !vinyl.still; onTriggered: disc.angle = (disc.angle + frameTime * 200) % 360 } // 33 1/3 turns a minute
+        Timer { interval: 16; repeat: true; running: vinyl.playing && vinyl.visible && !vinyl.still; onTriggered: disc.angle = (disc.angle + 3.2) % 360 } // 33 1/3 turns a minute
         Canvas {
             anchors.fill: parent
             onPaint: {
@@ -50,8 +50,10 @@ Item {
         x: vinyl.size; y: vinyl.size * 0.10
         width: 0; height: vinyl.size * 0.56
         transformOrigin: Item.Top
-        rotation: vinyl.playing || vinyl.progress > 0.002 ? 6.9 + 20.6 * Math.max(0, Math.min(1, vinyl.progress)) : -8
-        Behavior on rotation { NumberAnimation { duration: 650; easing.type: Easing.InOutCubic } }
+        // In small steps, and only when seen: an animation that never ends keeps the whole window drawing
+        readonly property real place: vinyl.visible ? Math.round(Math.max(0, Math.min(1, vinyl.progress)) * 300) / 300 : 0
+        rotation: vinyl.playing || place > 0 ? 6.9 + 20.6 * place : -8
+        Behavior on rotation { enabled: vinyl.visible; NumberAnimation { duration: 650; easing.type: Easing.InOutCubic } }
         Rectangle { x: -width / 2; y: -width / 2; width: vinyl.size * 0.085; height: width; radius: width / 2; color: "#3A3A3E"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18) }
         Rectangle { x: -width / 2; width: Math.max(3, vinyl.size * 0.012); height: parent.height; radius: width / 2; color: "#D2D2D6" }
         Rectangle { x: -width / 2; y: parent.height - height * 0.7; width: vinyl.size * 0.034; height: vinyl.size * 0.075; radius: 3; color: "#E8E8EC" }

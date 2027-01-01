@@ -345,6 +345,33 @@ window.__cantoOver = function() {
                         "    if (mySeq === window.__CANTO_PLAY_SEQ) window.__CANTO_ERR = String(e && e.message || e);" +
                         "  }" +
                         "};" +
+                        "window.__cantoReport = function(){ try { " +
+                        "  var err = window.__CANTO_ERR || ''; if (err) window.__CANTO_ERR = '';" +
+                        "  if(!window.__CANTO_READY || !window.__CANTO_MK) return err ? JSON.stringify({ ready: false, err: err }) : '';" +
+                        "  var mk = window.__CANTO_MK;" +
+                        "  var pos = window.__cantoPosition(mk), el = window.__CANTO_EL;" +
+                        // MusicKit keeps reporting the old position until the seek lands (when paused: until play)
+                        "  var sk = window.__CANTO_SEEK;" +
+                        "  if (sk && Math.abs(pos - sk.to) > 2 && (!mk.isPlaying || Date.now() - sk.at < 5000)) pos = sk.to;" +
+                        "  else window.__CANTO_SEEK = null;" +
+                        "  var dur = Number(mk.currentPlaybackDuration || 0);" +
+                        // While it loads it is still "playing" for the user, but nothing can be heard yet
+                        "  var st = Number(mk.playbackState || 0), playing = !!mk.isPlaying || (window.__CANTO_WANT && st !== 3 && st !== 5 && st !== 10 && Date.now() - (window.__CANTO_ORDER || 0) < 15000);" +
+                        "  var now = el ? el.currentTime : 0;" +
+                        "  var audible = !!mk.isPlaying && !!el && !el.paused && !el.seeking && el.readyState > 2 && !window.__CANTO_SEEK && now !== window.__CANTO_LAST;" +
+                        "  window.__CANTO_LAST = now;" +
+                        // Until the new song is queued, MusicKit still reports the position of the old one
+                        "  if (window.__CANTO_LIVE_SEQ !== window.__CANTO_PLAY_SEQ) return err ? JSON.stringify({ ready: true, loading: true, err: err }) : '';" +
+                        "  var ended = !!window.__CANTO_ENDED;" +
+                        "  if (!ended && !window.__CANTO_NEXT && window.__CANTO_WAS_PLAYING && !playing && dur > 5 && pos >= dur - 0.6) {" +
+                        "    ended = true; window.__CANTO_WAS_PLAYING = false;" +
+                        "  }" +
+                        "  if (ended) window.__CANTO_ENDED = false;" +
+                        "  var adv = window.__CANTO_ADV; window.__CANTO_ADV = '';" +
+                        "  return JSON.stringify({ ready: true, playing: playing, audible: audible, adv: adv, pos: Math.round(pos*1000), dur: Math.round(dur*1000), ended: ended, err: err, id: String((mk.nowPlayingItem && mk.nowPlayingItem.id) || '')," +
+                        "    item: window.__CANTO_RADIO && mk.nowPlayingItem ? { title: mk.nowPlayingItem.title || (mk.nowPlayingItem.attributes || {}).name || '', artist: mk.nowPlayingItem.artistName || ''," +
+                        "      art: String(((mk.nowPlayingItem.attributes || {}).artwork || {}).url || '').replace('{w}', '600').replace('{h}', '600').replace('{f}', 'jpg').replace('{c}', 'bb') } : null });" +
+                        "} catch(e){ return ''; } };" +
                         "document.addEventListener('musickitloaded', async function() {" +
                         "  try {" +
                         "    var mk = await MusicKit.configure({" +
@@ -409,34 +436,7 @@ window.__cantoOver = function() {
                 running: hiddenPlayer.appleSignedIn
                 repeat: true
                 onTriggered: {
-                    audioWeb.runJavaScript(
-                        "(function(){ try { " +
-                        "  var err = window.__CANTO_ERR || ''; if (err) window.__CANTO_ERR = '';" +
-                        "  if(!window.__CANTO_READY || !window.__CANTO_MK) return err ? JSON.stringify({ ready: false, err: err }) : '';" +
-                        "  var mk = window.__CANTO_MK;" +
-                        "  var pos = window.__cantoPosition(mk), el = window.__CANTO_EL;" +
-                        // MusicKit keeps reporting the old position until the seek lands (when paused: until play)
-                        "  var sk = window.__CANTO_SEEK;" +
-                        "  if (sk && Math.abs(pos - sk.to) > 2 && (!mk.isPlaying || Date.now() - sk.at < 5000)) pos = sk.to;" +
-                        "  else window.__CANTO_SEEK = null;" +
-                        "  var dur = Number(mk.currentPlaybackDuration || 0);" +
-                        // While it loads it is still "playing" for the user, but nothing can be heard yet
-                        "  var st = Number(mk.playbackState || 0), playing = !!mk.isPlaying || (window.__CANTO_WANT && st !== 3 && st !== 5 && st !== 10 && Date.now() - (window.__CANTO_ORDER || 0) < 15000);" +
-                        "  var now = el ? el.currentTime : 0;" +
-                        "  var audible = !!mk.isPlaying && !!el && !el.paused && !el.seeking && el.readyState > 2 && !window.__CANTO_SEEK && now !== window.__CANTO_LAST;" +
-                        "  window.__CANTO_LAST = now;" +
-                        // Until the new song is queued, MusicKit still reports the position of the old one
-                        "  if (window.__CANTO_LIVE_SEQ !== window.__CANTO_PLAY_SEQ) return err ? JSON.stringify({ ready: true, loading: true, err: err }) : '';" +
-                        "  var ended = !!window.__CANTO_ENDED;" +
-                        "  if (!ended && !window.__CANTO_NEXT && window.__CANTO_WAS_PLAYING && !playing && dur > 5 && pos >= dur - 0.6) {" +
-                        "    ended = true; window.__CANTO_WAS_PLAYING = false;" +
-                        "  }" +
-                        "  if (ended) window.__CANTO_ENDED = false;" +
-                        "  var adv = window.__CANTO_ADV; window.__CANTO_ADV = '';" +
-                        "  return JSON.stringify({ ready: true, playing: playing, audible: audible, adv: adv, pos: Math.round(pos*1000), dur: Math.round(dur*1000), ended: ended, err: err, id: String((mk.nowPlayingItem && mk.nowPlayingItem.id) || '')," +
-                        "    item: window.__CANTO_RADIO && mk.nowPlayingItem ? { title: mk.nowPlayingItem.title || (mk.nowPlayingItem.attributes || {}).name || '', artist: mk.nowPlayingItem.artistName || ''," +
-                        "      art: String(((mk.nowPlayingItem.attributes || {}).artwork || {}).url || '').replace('{w}', '600').replace('{h}', '600').replace('{f}', 'jpg').replace('{c}', 'bb') } : null });" +
-                        "} catch(e){ return ''; } })();",
+                    audioWeb.runJavaScript("window.__cantoReport ? window.__cantoReport() : ''",
                         function(res) {
                             if (res && res.length > 2) {
                                 try {

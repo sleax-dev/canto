@@ -15,7 +15,7 @@ crates/
     cpp/canto_init.cpp       what has to happen before or outside QML
     qml/                     the interface
 i18n/           translations
-shaders/        lyrics background, soft shadows, rounded artwork, word fill
+shaders/        lyrics background, soft shadows, rounded artwork, word fill, melting cover
 packaging/      desktop files, PKGBUILD, the AppImage recipe
 ```
 
@@ -35,7 +35,12 @@ packaging/      desktop files, PKGBUILD, the AppImage recipe
 | Apple, signed in | hidden `WebEngineView` with MusicKit JS and Widevine (`HiddenMusicKitPlayer.qml`) |
 | Apple, signed out | the 30 second preview, through the local path |
 
-The backend sends commands as JSON (`appleCommandJson`), the web view reports its state back. MusicKit reports whole seconds, so the lyrics read the media element's own clock.
+The backend sends orders as JSON (`appleCommandJson`), the web view reports its state back.
+
+- **Starting fast.** Canto hands MusicKit the facts of a song, so it does not ask the catalog first. The song that follows (`appleNextJson`) is put into MusicKit's own queue, which prepares it and joins it without a gap; the web view then reports `advanced` and the backend follows. Resting the pointer on a song prepares that one too, and the song from the last time is ready before Play is pressed.
+- **One order at a time.** Orders that overlap confuse MusicKit, so they wait in turn and overtaken ones are dropped.
+- **Shown is heard.** `isPlaying` is what the user asked for, `audible` is true only while sound really comes out. The lyrics follow `audible`. MusicKit reports whole seconds, so they read the clock of the media element, less the place where the song begins in the running stream.
+- **Passkeys.** Apple's sign-in page asks for them first and waits. The web engine never answers, so `SignInWindow.qml` removes the interface and Apple asks for the password.
 
 ## Pages open at once
 

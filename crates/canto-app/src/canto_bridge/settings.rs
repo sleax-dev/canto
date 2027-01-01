@@ -65,7 +65,7 @@ impl qobject::CantoBackend {
                     if !by_hand {
                         return;
                     }
-                    tx.send(BgEvent::UpdateFailed(false))
+                    tx.send(BgEvent::UpdateFailed(updater::reason(&e)))
                 }
             };
         });
@@ -84,7 +84,7 @@ impl qobject::CantoBackend {
                 Ok(()) => BgEvent::UpdateInstalled,
                 Err(e) => {
                     tracing::warn!("update: {e}");
-                    BgEvent::UpdateFailed(true)
+                    BgEvent::UpdateFailed("The update could not be installed")
                 }
             });
         });

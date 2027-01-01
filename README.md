@@ -4,22 +4,22 @@
 
 # Canto
 
-**A fast, native home for Apple Music and your own files on Linux.**
+**Apple Music, at home on your Linux desktop.**
+
+A real player instead of a browser tab: your library, lyrics that sing along and gapless songs,<br>next to your own files. Written in Rust and Qt Quick.
 
 [![CI](https://github.com/sleax-dev/canto/actions/workflows/ci.yml/badge.svg)](https://github.com/sleax-dev/canto/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/sleax-dev/canto?label=release&color=0A84FF)](https://github.com/sleax-dev/canto/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
-[Install](#install) · [Features](#features) · [FAQ](#faq) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
+[Install](#install) · [Tour](#tour) · [Features](#features) · [FAQ](#faq) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
 
-<img src="assets/screenshots/home.png" width="100%" alt="The Home page of Canto with album artwork and the sidebar">
+<img src="assets/screenshots/home.webp" width="100%" alt="Home: what you played last, picks for you, and the floating player">
 
 </div>
 
-There is no Apple Music app for Linux. Canto gives subscribers a real desktop player instead of a browser tab: written in Rust and Qt Quick, quick to start, quiet in the background, and at home next to your other apps. It plays your local music just as well.
-
 > [!NOTE]
-> Canto is in beta and is an independent project. It is not affiliated with, endorsed by or sponsored by Apple Inc. You need your own Apple Music subscription to play full songs.
+> Canto is in beta and is an independent project. It is not affiliated with, endorsed by or sponsored by Apple Inc. You need your own Apple Music subscription to play full songs. Without one you can look around, hear previews and play your own music.
 
 ## Install
 
@@ -41,37 +41,73 @@ git clone https://github.com/sleax-dev/canto && cd canto/packaging/linux && make
 
 The AppImage updates itself. Turn that off, or check by hand, in **Settings > About**.
 
-## Features
+## Tour
 
 <table>
 <tr>
-<td width="50%"><img src="assets/screenshots/lyrics.png" alt="Full player with lyrics"></td>
-<td width="50%"><img src="assets/screenshots/album.png" alt="Album page in the colors of its cover"></td>
+<td width="50%"><img src="assets/screenshots/player.webp" alt="Full player: a cover that melts into the window, with lyrics"></td>
+<td width="50%"><img src="assets/screenshots/record.webp" alt="Full player: the cover as the label of a turning record"></td>
 </tr>
 <tr>
 <td><b>Lyrics that sing along.</b> Word by word, with duets and backing vocals. Click a line to jump there.</td>
+<td><b>Three looks.</b> The cover, a cover that melts into the window, or a turning record.</td>
+</tr>
+<tr>
+<td><img src="assets/screenshots/playlist.webp" alt="A playlist in the colors of its cover"></td>
+<td><img src="assets/screenshots/artist.webp" alt="Artist page with the newest release beside the top songs"></td>
+</tr>
+<tr>
 <td><b>Pages in the color of the music.</b> Albums, playlists and artists color the whole window.</td>
+<td><b>Artists in full.</b> The newest release, top songs, every album, and a radio made from them.</td>
 </tr>
 <tr>
-<td><img src="assets/screenshots/artist.png" alt="Artist page"></td>
-<td><img src="assets/screenshots/settings.png" alt="Settings window"></td>
+<td><img src="assets/screenshots/wall.webp" alt="Albums as a wall of covers, sorted by color"></td>
+<td><img src="assets/screenshots/summary.webp" alt="Listening summary of a year"></td>
 </tr>
 <tr>
-<td><b>All of the catalog.</b> Home, New, Radio, search, artists and the rows below them.</td>
-<td><b>Yours to set.</b> Dark, light or like your system. English and Turkish.</td>
+<td><b>A wall of covers.</b> Your albums edge to edge, in any size, even sorted by color.</td>
+<td><b>Your year in music.</b> Minutes, songs, artists and albums, counted on your computer only.</td>
+</tr>
+<tr>
+<td><img src="assets/screenshots/search.webp" alt="Search with mixed top results"></td>
+<td><img src="assets/screenshots/settings.webp" alt="Settings in the light theme"></td>
+</tr>
+<tr>
+<td><b>Search that gets it.</b> The best matches first, then songs, artists, albums and playlists.</td>
+<td><b>Yours to set.</b> Dark or light, any highlight color, player at the top or the bottom.</td>
 </tr>
 </table>
 
-- **Your library, in sync.** Songs, playlists and favorites come from your account, and what you change in Canto is saved there: names, order, folders, songs you add or delete.
-- **Local music.** FLAC, ALAC, WAV, AIFF, MP3, AAC, Ogg and Opus, with tag editing. Drop files on the window to keep them in your offline folder.
-- **A player worth looking at.** Full screen with the cover, a cover that melts into the window, or a turning record, beside synced lyrics.
-- **Your listening.** Minutes, songs, artists and albums by month and year, counted on your computer only.
-- **Your way.** 10 band equalizer, sleep timer, smooth transitions, your own shortcuts and highlight color, the player at the top or the bottom.
-- **Keeps playing.** Close the window and the music goes on from the system tray. Canto remembers the song, the second and the queue.
-- **Part of your desktop.** Media keys and MPRIS, window blur on KDE Plasma, start at login, mini player.
-- **Connected.** Discord status with “Listen Along”, ListenBrainz and Last.fm.
-- **Links.** `music.apple.com` links can open in Canto, all others stay in your browser.
-- **Moving in.** Bring your music from Spotify or YouTube through Apple's own transfer page.
+## Features
+
+**Playing**
+
+- Songs start fast, and the next one joins without a gap
+- Up Next in parts: added by you, the album or list, Autoplay. Drag to reorder, see when it ends
+- 10 band equalizer for everything, smooth transitions, sleep timer
+- Start a radio from any song or artist
+- Closes to the system tray and keeps playing; remembers the song, the second and the queue
+
+**Your library**
+
+- Songs, playlists and favorites stay in sync with your account, in both directions
+- Edit playlists: names, order, songs, folders. Drag a song onto a list to add it
+- Search and sort inside every list
+- Credits of each song: who sang, wrote and produced it
+- Bring your music from Spotify or YouTube through Apple's own transfer page
+
+**Your own files**
+
+- FLAC, ALAC, WAV, AIFF, MP3, AAC, Ogg and Opus, with tag editing
+- Drop files on the window to keep them in an offline folder. No account needed
+
+**Your desktop**
+
+- Media keys and MPRIS, mini player, start at login, window blur on KDE Plasma
+- Discord status with “Listen Along”, ListenBrainz and Last.fm
+- `music.apple.com` links can open in Canto, all others stay in your browser
+- English and Turkish, following your system
+- Your own keyboard shortcuts
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -106,7 +142,7 @@ No. Full songs are streamed through Apple's own web player library, MusicKit JS,
 </details>
 
 <details>
-<summary><b>I only hear 30 seconds.</b></summary>
+<summary><b>I only hear a short preview.</b></summary>
 
 Either Widevine is missing (see [Install](#install)), you are not signed in, or the song is explicit and explicit music is turned off in your Apple Account. Canto shows which one it is.
 </details>
@@ -121,6 +157,18 @@ Local files are played as they are. Apple's web player streams 256 kbps AAC, so 
 <summary><b>Windows or macOS?</b></summary>
 
 Linux only for now. Apple offers its own apps for both.
+</details>
+
+<details>
+<summary><b>Can I use it on two devices at once?</b></summary>
+
+That depends on your plan. With an individual subscription Apple plays on one device at a time and pauses the other.
+</details>
+
+<details>
+<summary><b>How do I remove it?</b></summary>
+
+`sh install.sh --uninstall` removes the program. Your library and settings stay in `~/.local/share/canto` until you delete that folder.
 </details>
 
 ## Build from source

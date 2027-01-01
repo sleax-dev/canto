@@ -532,7 +532,7 @@ enum BgEvent {
     UpdateFound(Option<updater::Update>, bool),
     UpdateProgress(u8),
     UpdateInstalled,
-    UpdateFailed(bool),
+    UpdateFailed(&'static str),
     /// Rows under the open album or artist
     DetailShelves(String, Vec<HomeShelf>),
     AppleSynced {

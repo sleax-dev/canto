@@ -29,9 +29,14 @@ Item {
         var drift = positionMs - clock
         clock = (!isPlaying || Math.abs(drift) > 400) ? positionMs : clock + drift * 0.2
     }
-    FrameAnimation {
+    // 60 steps a second are smooth for the words; a 240 Hz screen would draw everything four times as often
+    Timer {
+        property real last: 0
+        interval: 16
+        repeat: true
         running: view.active && view.visible && view.isPlaying && view.synced
-        onTriggered: view.clock += frameTime * 1000
+        onRunningChanged: last = Date.now()
+        onTriggered: { var now = Date.now(); view.clock += Math.min(100, now - last); last = now }
     }
 
     // ---- rows: lyric lines plus the "• • •" shown during long instrumental gaps
@@ -235,8 +240,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: -view.fontPx * 0.3
                 spacing: view.fontPx * 0.24
-                readonly property real progress: modelData.dots ? (view.clock - modelData.start) / Math.max(1, modelData.end - modelData.start) : 0
-                scale: 1.0 + 0.07 * Math.sin(view.clock / 640)
+                readonly property real progress: visible ? (view.clock - modelData.start) / Math.max(1, modelData.end - modelData.start) : 0
+                scale: visible ? 1.0 + 0.07 * Math.sin(view.clock / 640) : 1 // only the shown one follows the clock
                 transformOrigin: Item.Left
                 Repeater {
                     model: 3
