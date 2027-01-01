@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Window
-import QtWebEngine
 
 // Apple's own sign-in page. Canto sees neither the address nor the password typed here, only the
 // token Apple hands to the page that opened it.
@@ -50,30 +49,28 @@ Window {
     Loader {
         anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: parent.bottom }
         active: signIn.visible && signIn.page.toString().length > 0
-        sourceComponent: WebEngineView {
+        sourceComponent: WebPage {
             id: web
             // Nothing is kept: the token is all Canto needs
-            profile: WebEngineProfile { offTheRecord: true; httpAcceptLanguage: Qt.locale().name.replace("_", "-") + ",en;q=0.8" }
-            onUrlChanged: { var m = /^(https?):\/\/([^\/]+)/.exec(url.toString()); signIn.address = m ? m[2] : ""; signIn.secure = !!m && m[1] === "https" }
+            languages: Qt.locale().name.replace("_", "-") + ",en;q=0.8"
             url: signIn.page
-            backgroundColor: Theme.dark ? "#121212" : "#FFFFFF"
             // Apple has no dark version of this page, so the engine makes one where everything else is dark
-            settings.forceDarkMode: Theme.dark
-            userScripts.collection: [
+            dark: Theme.dark
+            backgroundColor: Theme.dark ? "#121212" : "#FFFFFF"
+            scripts: [
                 // Apple asks for passkeys first and waits for the answer. This engine never gives one, which
                 // left the page without texts and the sign-in turning forever. Without them it asks for the password.
-                { name: "no-passkeys", injectionPoint: WebEngineScript.DocumentCreation, worldId: WebEngineScript.MainWorld, runsOnSubFrames: true, sourceCode: "delete window.PublicKeyCredential;" },
-                { name: "canto", injectionPoint: WebEngineScript.DocumentCreation, worldId: WebEngineScript.MainWorld, sourceCode: signIn.script }]
-            onJavaScriptConsoleMessage: function(level, message) {
-                if (message.indexOf("canto-token:") === 0) { signIn.close(); signIn.authorized(message.substring(12)) }
-                else if (message === "canto-closed") signIn.close()
+                { name: "no-passkeys", source: "delete window.PublicKeyCredential;", everyFrame: true },
+                { name: "canto", source: signIn.script }
+            ]
+            onAddressChanged: { var m = /^(https?):\/\/([^\/]+)/.exec(address.toString()); signIn.address = m ? m[2] : ""; signIn.secure = !!m && m[1] === "https" }
+            onMessage: function(text) {
+                if (text.indexOf("canto-token:") === 0) { signIn.close(); signIn.authorized(text.substring(12)) }
+                else if (text === "canto-closed") signIn.close()
             }
-            onNewWindowRequested: function(request) {
-                // Apple's own steps stay here; help pages and the like open in the browser
-                if (/^https:\/\/([a-z0-9-]+\.)*apple\.com\//.test(request.requestedUrl)) request.openIn(web)
-                else Qt.openUrlExternally(request.requestedUrl)
-            }
-            onWindowCloseRequested: signIn.close()
+            // Apple's own steps stay here; help pages and the like open in the browser
+            onWindowRequested: function(target) { if (/^https:\/\/([a-z0-9-]+\.)*apple\.com\//.test(target)) web.open(target); else Qt.openUrlExternally(target) }
+            onCloseRequested: signIn.close()
         }
     }
     Rectangle {

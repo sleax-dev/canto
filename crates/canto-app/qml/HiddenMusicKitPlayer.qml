@@ -1,5 +1,4 @@
 import QtQuick
-import QtWebEngine
 
 // Completely invisible background MusicKit JS v3 Widevine player
 // Zero descriptor/play-state race bugs, high-frequency 120ms sync for 60fps word-by-word karaoke lyrics!
@@ -276,14 +275,11 @@ window.__cantoOver = function() {
             function probe(js, done) { audioWeb.runJavaScript(js, done) }
             property var pendingCmd: null
 
-            WebEngineView {
+            WebPage {
                 id: audioWeb
                 anchors.fill: parent
-                profile: WebEngineProfile {
-                    storageName: "canto-musickit-audio"
-                    httpUserAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
-                    persistentCookiesPolicy: WebEngineProfile.ForcePersistentCookies
-                }
+                storage: "canto-musickit-audio"
+                userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
                 Component.onCompleted: {
                     var dt = JSON.stringify(hiddenPlayer.devToken)
