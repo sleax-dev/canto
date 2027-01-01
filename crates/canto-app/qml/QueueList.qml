@@ -11,6 +11,7 @@ Item {
     property real sidePadding: 16
     signal playIndex(int idx)
     signal removeIndex(int idx)
+    signal moveIndex(int from, int to)
     signal playHistory(var track)
     signal clearQueue()
     signal toggleAutoplay()
@@ -57,13 +58,22 @@ Item {
         clip: true
         model: root.rows
         boundsBehavior: Flickable.StopAtBounds
+        DragSort {
+            id: order
+            view: list
+            count: (root.queue || []).length
+            onMoved: function(a, b) { root.away = true; root.moveIndex(a, b) }
+        }
         bottomMargin: 24 + Math.max(0, height - (root.queue || []).length * 56 - 120)
 
         delegate: Item {
-            id: row
+            id: entryRow
             readonly property var entry: modelData.track || ({})
             width: list.width
             height: modelData.header ? 46 : 56
+            readonly property bool queued: modelData.kind === "queue" && !modelData.header
+            readonly property bool held: queued && order.from === modelData.idx
+            z: held ? 2 : 0
 
             Item {
                 visible: !!modelData.header
@@ -87,9 +97,11 @@ Item {
 
             Rectangle {
                 visible: !modelData.header
-                anchors { fill: parent; leftMargin: root.sidePadding - 8; rightMargin: root.sidePadding - 8 }
+                x: root.sidePadding - 8; width: parent.width - 2 * x; height: parent.height
+                y: entryRow.queued ? order.shift(modelData.idx) : 0
+                Behavior on y { enabled: order.active && !entryRow.held; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                 radius: 8
-                color: area.containsMouse || remove.containsMouse ? Theme.alpha(root.textColor, 0.08) : "transparent"
+                color: entryRow.held ? Theme.alpha(root.textColor, 0.16) : area.containsMouse || remove.containsMouse || grip.containsMouse ? Theme.alpha(root.textColor, 0.08) : "transparent"
 
                 RowLayout {
                     anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
@@ -98,30 +110,40 @@ Item {
                     Item {
                         Layout.preferredWidth: 40; Layout.preferredHeight: 40
                         Rectangle { anchors.fill: parent; radius: 5; color: Theme.alpha(root.textColor, 0.12) }
-                        RoundedImage { anchors.fill: parent; radius: 5; source: row.entry.artworkUrl || "" }
+                        RoundedImage { anchors.fill: parent; radius: 5; source: entryRow.entry.artworkUrl || "" }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 1
-                        Text { Layout.fillWidth: true; text: row.entry.title || ""; font.family: Theme.fontFamily; font.pixelSize: 13; color: root.textColor; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: row.entry.artist || ""; font.family: Theme.fontFamily; font.pixelSize: 12; color: root.dim; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: entryRow.entry.title || ""; font.family: Theme.fontFamily; font.pixelSize: 13; color: root.textColor; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: entryRow.entry.artist || ""; font.family: Theme.fontFamily; font.pixelSize: 12; color: root.dim; elide: Text.ElideRight }
                     }
                     IconButton {
                         id: remove
-                        visible: modelData.kind === "queue" && (area.containsMouse || containsMouse)
+                        visible: modelData.kind === "queue" && !order.active && (area.containsMouse || containsMouse || grip.containsMouse)
                         Layout.preferredWidth: 24; Layout.preferredHeight: 24
                         icon: "close"; iconSize: 12; iconColor: root.dim
                         label: qsTr("Remove from queue")
                         onClicked: root.removeIndex(modelData.idx)
                     }
+                    DragHandle {
+                        id: grip
+                        // Only faded: hiding it, even for a moment, would drop the held mouse
+                        visible: entryRow.queued
+                        opacity: entryRow.held || (!order.active && (area.containsMouse || containsMouse || remove.containsMouse)) ? 1 : 0
+                        sorter: order
+                        row: entryRow
+                        index: entryRow.queued ? modelData.idx : 0
+                        color: root.dim
+                    }
                 }
                 MouseArea {
                     id: area
                     anchors.fill: parent
-                    anchors.rightMargin: modelData.kind === "queue" ? 38 : 0
+                    anchors.rightMargin: modelData.kind === "queue" ? 70 : 0
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: modelData.kind === "queue" ? root.playIndex(modelData.idx) : root.playHistory(row.entry)
+                    onClicked: modelData.kind === "queue" ? root.playIndex(modelData.idx) : root.playHistory(entryRow.entry)
                 }
             }
         }

@@ -37,6 +37,7 @@ Item {
     signal cycleRepeat()
     signal playQueueIndex(int idx)
     signal removeQueueIndex(int idx)
+    signal moveQueueItem(int from, int to)
     signal playHistoryTrack(var track)
     signal clearQueue()
     signal toggleAutoplay()
@@ -282,6 +283,7 @@ Item {
             autoplayEnabled: overlay.autoplayEnabled
             onPlayIndex: function(i) { overlay.playQueueIndex(i) }
             onRemoveIndex: function(i) { overlay.removeQueueIndex(i) }
+            onMoveIndex: function(a, b) { overlay.moveQueueItem(a, b) }
             onPlayHistory: function(t) { overlay.playHistoryTrack(t) }
             onClearQueue: overlay.clearQueue()
             onToggleAutoplay: overlay.toggleAutoplay()

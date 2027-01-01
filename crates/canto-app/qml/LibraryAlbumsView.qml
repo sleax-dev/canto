@@ -12,6 +12,7 @@ Item {
     signal playAlbum(var album)
     signal openAlbumMenu(var album, real gx, real gy)
     signal openFolderPicker()
+    signal addFiles()
 
     property var filteredAlbums: {
         if (localOnly) return albums.filter(function(a) { return a.source === "local" })
@@ -47,7 +48,8 @@ Item {
                     color: Theme.textPrimary
                 }
                 Item { Layout.fillWidth: true }
-                PillButton { text: qsTr("Add Folder"); icon: "plus"; fill: Theme.bgSurface1; textColor: Theme.textPrimary; onClicked: albView.openFolderPicker() }
+                PillButton { visible: albView.localOnly; text: qsTr("Add Files"); icon: "import"; fill: Theme.bgSurface1; textColor: Theme.textPrimary; onClicked: albView.addFiles() }
+                PillButton { visible: albView.localOnly; text: qsTr("Add Folder"); icon: "plus"; fill: Theme.bgSurface1; textColor: Theme.textPrimary; onClicked: albView.openFolderPicker() }
             }
 
             // Empty state

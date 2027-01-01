@@ -50,8 +50,15 @@ QtObject {
     readonly property color textTertiary: dark ? Qt.rgba(1, 1, 1, 0.38) : Qt.rgba(0, 0, 0, 0.36)
 
     // Apple Music dropped its red in late 2026: system blue for state, black/white for the main buttons
-    readonly property color accent: dark ? "#0A84FF" : "#007AFF"
-    readonly property color accentSoft: dark ? Qt.rgba(0.04, 0.52, 1.0, 0.20) : Qt.rgba(0.0, 0.48, 1.0, 0.12)
+    // The state color can be chosen in the settings: each name with its dark and light shade
+    property string accentName: "blue"
+    readonly property var accents: ({
+        blue: ["#0A84FF", "#007AFF"], teal: ["#40C8E0", "#1A9BB0"], green: ["#30D158", "#28A745"],
+        yellow: ["#FFD60A", "#D99E00"], orange: ["#FF9F0A", "#F08300"], red: ["#FF453A", "#F0352B"],
+        pink: ["#FF5C8A", "#F0346A"], purple: ["#BF5AF2", "#A347D9"], graphite: ["#A6A6AB", "#6E6E73"]
+    })
+    readonly property color accent: (accents[accentName] || accents.blue)[dark ? 0 : 1]
+    readonly property color accentSoft: alpha(accent, dark ? 0.20 : 0.12)
     readonly property color solidButton: dark ? "#FFFFFF" : "#000000"
     readonly property color solidButtonText: dark ? "#000000" : "#FFFFFF"
     readonly property color danger: "#FF453A"

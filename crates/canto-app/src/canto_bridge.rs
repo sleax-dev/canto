@@ -61,6 +61,12 @@ pub mod qobject {
         #[qproperty(bool, explicit_blocked, cxx_name = "explicitBlocked")]
         #[qproperty(QString, profile_json, cxx_name = "profileJson")]
         #[qproperty(QString, detail_shelves_json, cxx_name = "detailShelvesJson")]
+        #[qproperty(QString, folders_json, cxx_name = "foldersJson")]
+        #[qproperty(QString, credits_json, cxx_name = "creditsJson")]
+        #[qproperty(QString, see_all_json, cxx_name = "seeAllJson")]
+        #[qproperty(QString, offline_folder, cxx_name = "offlineFolder")]
+        /// The sleep timer's "at the end of this song"
+        #[qproperty(bool, stop_after_song, cxx_name = "stopAfterSong")]
         #[namespace = "canto"]
         type CantoBackend = super::CantoBackendRust;
 
@@ -273,6 +279,57 @@ pub mod qobject {
         );
 
         #[qinvokable]
+        #[cxx_name = "moveQueueItem"]
+        fn move_queue_item(self: Pin<&mut Self>, from: i32, to: i32);
+
+        /// Loudness of this moment; the volume the user set stays as it is
+        #[qinvokable]
+        #[cxx_name = "setOutputLevel"]
+        fn set_output_level(&self, level: f64);
+
+        #[qinvokable]
+        #[cxx_name = "editPlaylist"]
+        fn edit_playlist(
+            self: Pin<&mut Self>,
+            playlist_id: &QString,
+            name: &QString,
+            shown: &QString,
+            wanted: &QString,
+        );
+
+        #[qinvokable]
+        #[cxx_name = "removeFromPlaylist"]
+        fn remove_from_playlist(self: Pin<&mut Self>, playlist_id: &QString, track_id: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "deleteFromLibrary"]
+        fn delete_from_library(self: Pin<&mut Self>, track_ids: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "createFolder"]
+        fn create_folder(self: Pin<&mut Self>, name: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "moveToFolder"]
+        fn move_to_folder(self: Pin<&mut Self>, playlist_id: &QString, folder_id: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "deleteFolder"]
+        fn delete_folder(self: Pin<&mut Self>, folder_id: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "importFiles"]
+        fn import_files(self: Pin<&mut Self>, urls: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "loadCredits"]
+        fn load_credits(self: Pin<&mut Self>, song_id: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "loadAll"]
+        fn load_all(self: Pin<&mut Self>, key: &QString);
+
+        #[qinvokable]
         #[cxx_name = "signOutApple"]
         fn sign_out_apple(self: Pin<&mut Self>);
 
@@ -343,13 +400,13 @@ use crate::media_keys::{OsMediaAction, OsMediaBridge};
 use crate::{system, updater};
 use canto_apple::{
     album_stub, fetch_synced_lyrics, listen_start, parse_apple_link, playlist_stub, scrobble_completed,
-    scrobble_now_playing, AppleLink, AppleMusicClient, WebPage,
+    scrobble_now_playing, AppleLink, AppleMusicClient, SearchResults, WebPage,
 };
 use canto_audio::LocalAudioEngine;
 use canto_core::{
-    default_smart_playlists, scan_music_directory, write_track_tags, Album, AppSettings, AppleSession, ArtistDetail,
-    ArtistRef, CatalogCharts, EqState, HomeShelf, LibraryDb, LyricsResult, PinnedItem, PlayerPrefs, Playlist,
-    SmartPlaylist, Track, TrackMetadataPatch, TrackSource,
+    copy_music_into, default_smart_playlists, scan_music_directory, write_track_tags, Album, AppSettings, AppleSession,
+    ArtistDetail, CatalogCharts, EqState, HomeShelf, LibraryDb, LyricsResult, PinnedItem, PlayerPrefs, Playlist,
+    PlaylistFolder, SmartPlaylist, Track, TrackMetadataPatch, TrackSource,
 };
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -421,6 +478,26 @@ enum BgEvent {
     /// A friend's song and the moment it started
     ListenAlong(Option<Track>, u64),
     PlaylistDeleted(String),
+    /// New name and order of a playlist, saved at Apple
+    PlaylistChanged {
+        id: String,
+        name: Option<String>,
+        order: Vec<String>,
+    },
+    /// Songs Apple has deleted from the library, and how many it did not
+    SongsDeleted(Vec<String>, usize),
+    /// None: could not be read, keep what is stored
+    Folders {
+        account: String,
+        folders: Vec<PlaylistFolder>,
+    },
+    /// What a changed folder should say, before the folders are read again
+    FoldersChanged(&'static str),
+    Credits(String, Vec<serde_json::Value>),
+    SeeAll {
+        key: String,
+        found: Option<(Vec<Track>, Vec<serde_json::Value>)>,
+    },
     UpdateFound(Option<updater::Update>, bool),
     UpdateProgress(u8),
     UpdateInstalled,
@@ -431,13 +508,7 @@ enum BgEvent {
         storefront: String,
         recommendations: Vec<HomeShelf>,
     },
-    AppleSearchReady {
-        query: String,
-        tracks: Vec<Track>,
-        albums: Vec<Album>,
-        playlists: Vec<Playlist>,
-        artists: Vec<ArtistRef>,
-    },
+    AppleSearchReady(String, SearchResults),
     Profile(String, String),
     /// The artist behind a clicked name (None: lookup failed)
     LinkArtist(Option<String>),
@@ -528,6 +599,30 @@ fn load_shelves(kind: &'static str, dt: &str, sf: &str, id: &str, tx: &std::sync
     });
 }
 
+async fn load_folders(client: &AppleMusicClient, dt: &str, ut: &str, tx: &std::sync::mpsc::Sender<BgEvent>) {
+    match client.fetch_playlist_folders(dt, ut).await {
+        Ok(folders) => {
+            let _ = tx.send(BgEvent::Folders { account: ut.to_string(), folders });
+        }
+        Err(e) => tracing::warn!("playlist folders: {e}"),
+    }
+}
+
+/// Where added music files go: inside the music folder unless the user chose another place
+fn offline_folder(settings: &AppSettings) -> PathBuf {
+    if !settings.offline_folder.is_empty() {
+        return PathBuf::from(&settings.offline_folder);
+    }
+    let dirs = directories::UserDirs::new();
+    let music = dirs.as_ref().map(|d| d.audio_dir().map_or_else(|| d.home_dir().join("Music"), PathBuf::from));
+    music.unwrap_or_default().join("Canto")
+}
+
+/// Ids go into request addresses, so nothing but Apple's own alphabet
+fn plain_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
 async fn load_library(
     client: &AppleMusicClient,
     dt: &str,
@@ -544,6 +639,7 @@ async fn load_library(
             (None, None)
         }
     };
+    load_folders(client, dt, ut, tx).await;
     let _ = tx.send(BgEvent::Library { account: ut.to_string(), quiet, tracks: songs.ok(), playlists, favorites });
 }
 
@@ -665,6 +761,11 @@ pub struct CantoBackendRust {
     explicit_blocked: bool,
     profile_json: QString,
     detail_shelves_json: QString,
+    folders_json: QString,
+    credits_json: QString,
+    see_all_json: QString,
+    offline_folder: QString,
+    stop_after_song: bool,
     /// Name and photo at Apple
     apple_profile: (String, String),
     /// Joining a friend: when their song started (unix seconds)
@@ -905,6 +1006,11 @@ impl Default for CantoBackendRust {
             explicit_blocked: false,
             profile_json: QString::from(&own_profile_json),
             detail_shelves_json: QString::from("{}"),
+            folders_json: QString::from(&kept("playlist_folders").unwrap_or_else(|| "[]".into())),
+            credits_json: QString::from("{}"),
+            see_all_json: QString::from("{}"),
+            offline_folder: QString::from(&*offline_folder(&settings).to_string_lossy()),
+            stop_after_song: false,
             apple_profile: Default::default(),
             join_start: None,
             resume_at: None,
@@ -947,6 +1053,18 @@ impl Default for CantoBackendRust {
     }
 }
 
+fn move_item<T>(items: &mut [T], from: i32, to: i32) {
+    let (from, to) = (from as usize, to as usize);
+    if from >= items.len() || to >= items.len() {
+        return; // also what a negative number turns into
+    }
+    if from < to {
+        items[from..=to].rotate_left(1);
+    } else {
+        items[to..=from].rotate_right(1);
+    }
+}
+
 fn simple_shuffle<T>(slice: &mut [T]) {
     let mut seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -978,6 +1096,17 @@ fn patch_detail_rows(json: &str, patch: &TrackMetadataPatch) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_in_the_queue() {
+        let moved = |from, to| {
+            let mut v = vec!['a', 'b', 'c', 'd'];
+            move_item(&mut v, from, to);
+            v.into_iter().collect::<String>()
+        };
+        assert_eq!((moved(0, 2), moved(3, 1), moved(2, 2)), ("bcad".into(), "adbc".into(), "abcd".into()));
+        assert_eq!((moved(-1, 2), moved(0, 9)), ("abcd".into(), "abcd".to_string()));
+    }
 
     #[test]
     fn patching_metadata_updates_only_the_matching_row() {

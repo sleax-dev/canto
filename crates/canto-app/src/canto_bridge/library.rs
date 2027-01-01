@@ -274,6 +274,217 @@ impl qobject::CantoBackend {
         });
     }
 
+    /// Runs a change of the Apple library in the background and reports what came out of it
+    fn change_at_apple<F, Fut>(self: Pin<&mut Self>, sorry: &'static str, work: F)
+    where
+        F: FnOnce(AppleMusicClient, String, String) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = anyhow::Result<BgEvent>> + Send,
+    {
+        let Some((dt, ut)) = self.apple_tokens() else {
+            self.set_status_message(QString::from("Sign in with your Apple Account first"));
+            return;
+        };
+        let tx = self.rust().bg_tx.clone();
+        runtime().spawn(async move {
+            let _ = tx.send(work(AppleMusicClient::new(), dt, ut).await.unwrap_or_else(|e| {
+                tracing::warn!("{sorry}: {e}");
+                BgEvent::Status(sorry.into())
+            }));
+        });
+    }
+
+    /// `shown` and `wanted` are JSON lists of track ids: before and after the user's changes
+    pub fn edit_playlist(
+        mut self: Pin<&mut Self>,
+        playlist_id: &QString,
+        name: &QString,
+        shown: &QString,
+        wanted: &QString,
+    ) {
+        let (id, name) = (playlist_id.to_string(), name.to_string().trim().to_string());
+        let ids = |s: &QString| serde_json::from_str::<Vec<String>>(&s.to_string());
+        let (Ok(shown), Ok(wanted)) = (ids(shown), ids(wanted)) else { return };
+        let Some(list) = self.rust().playlists.iter().find(|p| p.id == id).cloned() else { return };
+        let name = Some(name).filter(|n| !n.is_empty() && *n != list.name);
+        if name.is_none() && shown == wanted {
+            return;
+        }
+        if list.source == TrackSource::Local {
+            self.as_mut().apply_playlist(&id, name, &wanted);
+            return;
+        }
+        self.change_at_apple(
+            "The playlist could not be changed in Apple Music, try again",
+            |client, dt, ut| async move {
+                let at_apple = id.trim_start_matches("am_pl_").to_string();
+                let plain =
+                    |ids: &[String]| ids.iter().map(|i| i.trim_start_matches("am_").to_string()).collect::<Vec<_>>();
+                if let Some(name) = &name {
+                    client.rename_playlist(&dt, &ut, &at_apple, name).await?;
+                }
+                if shown != wanted {
+                    client.arrange_playlist(&dt, &ut, &at_apple, &plain(&shown), &plain(&wanted)).await?;
+                }
+                Ok(BgEvent::PlaylistChanged { id, name, order: wanted })
+            },
+        );
+    }
+
+    pub fn remove_from_playlist(mut self: Pin<&mut Self>, playlist_id: &QString, track_id: &QString) {
+        let (id, track) = (playlist_id.to_string(), track_id.to_string());
+        let Some(list) = self.rust().playlists.iter().find(|p| p.id == id).cloned() else { return };
+        let shown = match list.source {
+            TrackSource::Local => list.track_ids,
+            _ => page_track_ids(&self.cached_page(&format!("playlist:{id}")).unwrap_or_default()),
+        };
+        let order: Vec<String> = shown.into_iter().filter(|t| *t != track).collect();
+        if list.source == TrackSource::Local {
+            self.as_mut().apply_playlist(&id, None, &order);
+            return;
+        }
+        let song = track.trim_start_matches("am_").to_string();
+        if !plain_id(&song) {
+            return;
+        }
+        self.change_at_apple("The song could not be removed, try again", |client, dt, ut| async move {
+            client.remove_from_playlist(&dt, &ut, id.trim_start_matches("am_pl_"), &song).await?;
+            Ok(BgEvent::PlaylistChanged { id, name: None, order })
+        });
+    }
+
+    /// Shows a changed playlist at once; Apple's own answer can lag behind by seconds
+    pub(super) fn apply_playlist(mut self: Pin<&mut Self>, id: &str, name: Option<String>, order: &[String]) {
+        let (list, tracks) = {
+            let mut guard = self.as_mut().rust_mut();
+            let rust = &mut *guard;
+            let Some(list) = rust.playlists.iter_mut().find(|p| p.id == id) else { return };
+            if let Some(name) = name {
+                list.name = name;
+            }
+            if list.source == TrackSource::Local {
+                list.track_ids = order.to_vec();
+            }
+            if let Some(db) = rust.db.as_ref() {
+                let _ = db.upsert_playlist(list);
+            }
+            let found = |id: &String| rust.tracks.iter().find(|t| &t.id == id).cloned();
+            (list.clone(), order.iter().filter_map(found).collect::<Vec<_>>())
+        };
+        let key = format!("playlist:{id}");
+        let page = if list.source == TrackSource::Local {
+            serde_json::json!({ "loading": false, "playlist": list, "tracks": tracks }).to_string()
+        } else {
+            let page = arrange_page(&self.cached_page(&key).unwrap_or_default(), &list.name, order);
+            self.cache_page(&key, &page);
+            page
+        };
+        let open: serde_json::Value =
+            serde_json::from_str(&self.active_playlist_detail_json().to_string()).unwrap_or_default();
+        if open["playlist"]["id"] == id {
+            self.as_mut().set_active_playlist_detail_json(QString::from(&page));
+        }
+        self.as_mut().refresh_library_props();
+        self.set_status_message(QString::from("Playlist saved"));
+    }
+
+    /// `track_ids` is a JSON list. Files on this computer are never touched.
+    pub fn delete_from_library(self: Pin<&mut Self>, track_ids: &QString) {
+        let ids: Vec<String> = serde_json::from_str(&track_ids.to_string()).unwrap_or_default();
+        let ids: Vec<String> = ids.into_iter().filter(|i| i.starts_with("am_i.") && plain_id(i)).collect();
+        if ids.is_empty() {
+            return;
+        }
+        self.change_at_apple("Could not be deleted, try again", |client, dt, ut| async move {
+            let mut gone = Vec::new();
+            for id in &ids {
+                match client.delete_library_song(&dt, &ut, id.trim_start_matches("am_")).await {
+                    Ok(()) => gone.push(id.clone()),
+                    Err(e) => tracing::warn!("delete {id}: {e}"),
+                }
+            }
+            let failed = ids.len() - gone.len();
+            Ok(BgEvent::SongsDeleted(gone, failed))
+        });
+    }
+
+    pub(super) fn forget_songs(mut self: Pin<&mut Self>, ids: &[String]) {
+        {
+            let mut guard = self.as_mut().rust_mut();
+            let rust = &mut *guard;
+            rust.tracks.retain(|t| !ids.contains(&t.id));
+            if let Some(db) = rust.db.as_ref() {
+                if let Err(e) = db.delete_tracks(ids) {
+                    tracing::warn!("removing deleted songs: {e}");
+                }
+            }
+        }
+        self.refresh_library_props();
+    }
+
+    pub fn create_folder(self: Pin<&mut Self>, name: &QString) {
+        let name = name.to_string().trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        self.change_at_apple("The folder could not be created, try again", |client, dt, ut| async move {
+            client.create_playlist_folder(&dt, &ut, &name).await?;
+            Ok(BgEvent::FoldersChanged("Folder created"))
+        });
+    }
+
+    pub fn move_to_folder(self: Pin<&mut Self>, playlist_id: &QString, folder_id: &QString) {
+        let (list, folder) = (playlist_id.to_string(), folder_id.to_string());
+        if !plain_id(&list) || !(folder.is_empty() || plain_id(&folder)) {
+            return;
+        }
+        self.change_at_apple("The playlist could not be moved, try again", |client, dt, ut| async move {
+            client.move_playlist(&dt, &ut, list.trim_start_matches("am_pl_"), &folder).await?;
+            Ok(BgEvent::FoldersChanged("Playlist moved"))
+        });
+    }
+
+    pub fn delete_folder(self: Pin<&mut Self>, folder_id: &QString) {
+        let folder = folder_id.to_string();
+        if !plain_id(&folder) {
+            return;
+        }
+        self.change_at_apple("The folder could not be deleted, try again", |client, dt, ut| async move {
+            client.delete_playlist_folder(&dt, &ut, &folder).await?;
+            Ok(BgEvent::FoldersChanged("Folder deleted"))
+        });
+    }
+
+    /// Copies music files into the offline folder, where they play without internet
+    pub fn import_files(self: Pin<&mut Self>, urls: &QString) {
+        let urls: Vec<String> = serde_json::from_str(&urls.to_string()).unwrap_or_default();
+        let sources: Vec<PathBuf> = urls
+            .iter()
+            .filter_map(|u| u.strip_prefix("file://"))
+            .filter_map(|p| urlencoding::decode(p).ok())
+            .map(|p| PathBuf::from(p.into_owned()))
+            .collect();
+        if sources.is_empty() {
+            return;
+        }
+        let folder = offline_folder(&self.rust().settings);
+        let Some(art_dir) = self.rust().db.as_ref().map(|d| d.artwork_cache_dir()) else { return };
+        let tx = self.rust().bg_tx.clone();
+        self.set_status_message(QString::from("Adding music…"));
+        std::thread::spawn(move || {
+            let _ = tx.send(match copy_music_into(&folder, &sources) {
+                Ok(0) => BgEvent::Status("No new music files found there".into()),
+                Ok(n) => BgEvent::ScannedLocal(
+                    scan_music_directory(&folder, &art_dir),
+                    say("%1 songs added", &[&n.to_string()]),
+                ),
+                Err(e) => {
+                    tracing::warn!("adding music: {e}");
+                    BgEvent::Status("The files could not be copied. Is there enough space?".into())
+                }
+            });
+        });
+    }
+
     pub fn scan_folder(self: Pin<&mut Self>, path: &QString) {
         let raw = path.to_string();
         let cleaned = raw.strip_prefix("file://").unwrap_or(&raw).to_string();
@@ -549,5 +760,35 @@ impl qobject::CantoBackend {
         } else {
             self.set_status_message(QString::from("Song info updated"));
         }
+    }
+}
+
+fn page_track_ids(page: &str) -> Vec<String> {
+    let page: serde_json::Value = serde_json::from_str(page).unwrap_or_default();
+    let tracks = page["tracks"].as_array().into_iter().flatten();
+    tracks.filter_map(|t| t["id"].as_str().map(String::from)).collect()
+}
+
+/// A stored playlist page with another name and order
+fn arrange_page(page: &str, name: &str, order: &[String]) -> String {
+    let mut page: serde_json::Value = serde_json::from_str(page).unwrap_or_default();
+    let tracks = page["tracks"].as_array().cloned().unwrap_or_default();
+    let sorted: Vec<_> =
+        order.iter().filter_map(|id| tracks.iter().find(|t| t["id"] == id.as_str())).cloned().collect();
+    page["tracks"] = sorted.into();
+    page["playlist"]["name"] = name.into();
+    page.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_playlist_page_follows_the_new_order() {
+        let page = r#"{"playlist":{"name":"Old"},"tracks":[{"id":"a"},{"id":"b"},{"id":"c"}]}"#;
+        let new = arrange_page(page, "New", &["c".into(), "a".into()]);
+        assert_eq!(page_track_ids(&new), ["c", "a"]);
+        assert!(new.contains("\"name\":\"New\""));
     }
 }

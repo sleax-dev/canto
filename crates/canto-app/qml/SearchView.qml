@@ -21,7 +21,11 @@ SmoothFlickable {
     readonly property var playlists: results.playlists || []
     readonly property var artists: results.artists || []
     readonly property bool empty: !artists.length && !tracks.length && !albums.length && !playlists.length
-    readonly property var best: tracks.length ? tracks[0] : null
+    readonly property var hits: results.top || []
+    readonly property bool more: results.top !== undefined // Apple has answered
+    signal seeAll(string key, string title)
+    signal openStation(var station)
+    function all(kind, title) { seeAll("search/" + kind + "/" + results.query, qsTr("%1: “%2”").arg(title).arg(results.query)) }
     readonly property real tile: Theme.tileWidth(width, width > 1150 ? 6 : 5, 20, 140, 210)
     readonly property bool stacked: width < 760
     contentHeight: col.y + col.implicitHeight + 72
@@ -43,84 +47,103 @@ SmoothFlickable {
 
         PageSkeleton { visible: !!searchView.results.searching && searchView.empty; Layout.fillWidth: true; kind: "search"; tile: searchView.tile }
 
-        GridLayout {
-            visible: searchView.best !== null
+        // Apple's own mix: the artist, the songs and the albums that fit best
+        ColumnLayout {
+            visible: searchView.hits.length > 0
             Layout.fillWidth: true
-            columns: searchView.stacked ? 1 : 2
-            columnSpacing: 28
-            rowSpacing: 22
-
-            ColumnLayout {
-                Layout.preferredWidth: 290
-                Layout.maximumWidth: searchView.stacked ? Number.POSITIVE_INFINITY : 290
-                Layout.fillWidth: searchView.stacked
-                Layout.alignment: Qt.AlignTop
-                spacing: 12
-                SectionTitle { text: qsTr("Top Result") }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 216
-                    radius: 14
-                    color: topArea.containsMouse || topPlay.containsMouse ? Theme.bgSurface2 : Theme.bgSurface1
-                    border.width: 1; border.color: Theme.hairline
-
-                    Item {
-                        id: topArt
-                        x: 18; y: 18; width: 96; height: 96
-                        Rectangle { anchors.fill: parent; radius: 8; color: Theme.bgSurface2 }
-                        RoundedImage { anchors.fill: parent; radius: 8; source: searchView.best ? searchView.best.artworkUrl : "" }
-                    }
-                    IconButton {
-                        id: topPlay
-                        anchors { right: parent.right; bottom: parent.bottom; margins: 16 }
-                        width: 42; height: 42
-                        icon: "play"; iconSize: 20; label: qsTr("Play")
-                        iconColor: Theme.solidButtonText; fill: Theme.solidButton; hoverFill: Theme.alpha(Theme.solidButton, 0.86)
-                        onClicked: searchView.playTrackList(searchView.tracks, 0, false)
-                    }
-                    // Ends where the play button starts, however long the title is
-                    Column {
-                        anchors { left: parent.left; right: topPlay.left; bottom: parent.bottom; leftMargin: 18; rightMargin: 12; bottomMargin: 18 }
-                        spacing: 3
-                        Text { width: parent.width; text: searchView.best ? searchView.best.title : ""; font.family: Theme.fontDisplay; font.pixelSize: 18; font.weight: Font.Bold; color: Theme.textPrimary; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-                        TrackLine { width: parent.width; track: searchView.best || ({}); prefix: qsTr("Song") + " · "; showAlbum: false; pixelSize: 13 }
-                    }
-                    MouseArea {
-                        id: topArea
-                        anchors.fill: parent; z: -1
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: function(m) {
-                            if (m.button === Qt.RightButton) { var p = mapToItem(null, m.x, m.y); searchView.openTrackMenu(searchView.best, p.x, p.y) }
-                            else searchView.playTrackList(searchView.tracks, 0, false)
+            spacing: 12
+            SectionTitle { text: qsTr("Top Results") }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: searchView.stacked ? 2 : 3
+                columnSpacing: 14; rowSpacing: 14
+                Repeater {
+                    model: searchView.hits
+                    Rectangle {
+                        id: hit
+                        readonly property bool song: modelData.kind === "song"
+                        readonly property bool person: modelData.kind === "artist"
+                        readonly property bool playing: song && modelData.id === searchView.currentTrackId
+                        function run() {
+                            if (song) searchView.playTrackList([modelData], 0, false)
+                            else if (modelData.kind === "album") searchView.playAlbum(modelData)
+                            else if (modelData.kind === "playlist") searchView.playPlaylist(modelData)
+                        }
+                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 84
+                        radius: 10
+                        color: hitArea.containsMouse || hitPlay.containsMouse ? Theme.bgSurface2 : Theme.bgSurface1
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: modelData.title || modelData.name
+                        Item {
+                            id: hitArt
+                            x: 10; y: 10; width: 64; height: 64
+                            Rectangle { anchors.fill: parent; radius: hit.person ? 32 : 6; color: Theme.bgSurface2 }
+                            RoundedImage { anchors.fill: parent; radius: hit.person ? 32 : 6; source: modelData.artworkUrl || "" }
+                            IconButton {
+                                id: hitPlay
+                                visible: !hit.person && modelData.kind !== "station" && (hitArea.containsMouse || containsMouse || hit.playing)
+                                anchors.centerIn: parent; width: 34; height: 34; iconSize: 16
+                                icon: hit.playing && searchView.isPlaying ? "pause" : "play"; label: qsTr("Play")
+                                iconColor: "#FFFFFF"; fill: Qt.rgba(0, 0, 0, 0.5); hoverFill: Qt.rgba(0, 0, 0, 0.7)
+                                onClicked: hit.run()
+                            }
+                        }
+                        Column {
+                            anchors { left: hitArt.right; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                            spacing: 3
+                            Row {
+                                width: parent.width; spacing: 5
+                                Text { width: Math.min(implicitWidth, parent.width - (modelData.isExplicit ? 18 : 0)); text: modelData.title || modelData.name || ""; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.textPrimary; elide: Text.ElideRight }
+                                ExplicitBadge { visible: !!modelData.isExplicit; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            Text {
+                                width: parent.width
+                                text: ({ song: qsTr("Song"), album: qsTr("Album"), playlist: qsTr("Playlist"), artist: qsTr("Artist"), station: qsTr("Station") })[modelData.kind] + (modelData.artist ? " · " + modelData.artist : "")
+                                font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textSecondary; elide: Text.ElideRight
+                            }
+                        }
+                        MouseArea {
+                            id: hitArea
+                            anchors.fill: parent; z: -1
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: function(m) {
+                                var p = mapToItem(null, m.x, m.y), right = m.button === Qt.RightButton
+                                if (hit.song) { if (right) searchView.openTrackMenu(modelData, p.x, p.y); else hit.run() }
+                                else if (modelData.kind === "album") { if (right) searchView.openAlbumMenu(modelData, p.x, p.y); else searchView.openAlbum(modelData) }
+                                else if (modelData.kind === "playlist") { if (right) searchView.openPlaylistMenu(modelData, p.x, p.y); else searchView.openPlaylist(modelData) }
+                                else if (hit.person && !right) Nav.artistRequested({ artistId: modelData.id })
+                                else if (!right) searchView.openStation(modelData)
+                            }
                         }
                     }
                 }
             }
+        }
 
-            ColumnLayout {
+        ColumnLayout {
+            visible: searchView.tracks.length > 0
+            Layout.fillWidth: true
+            spacing: 8
+            SectionTitle { text: qsTr("Songs"); link: searchView.more; onClicked: searchView.all("songs", text) }
+            GridLayout {
                 Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                spacing: 8
-                SectionTitle { text: qsTr("Songs") }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: searchView.width > 1080 ? 2 : 1
-                    columnSpacing: 20
-                    rowSpacing: 0
-                    Repeater {
-                        model: searchView.tracks.slice(0, searchView.width > 1080 ? 8 : 6)
-                        TrackTile {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            track: modelData
-                            showAlbum: true
-                            currentTrackId: searchView.currentTrackId
-                            isPlaying: searchView.isPlaying
-                            onPlayed: searchView.playTrackList(searchView.tracks, index, false)
-                            onMenuRequested: function(gx, gy) { searchView.openTrackMenu(modelData, gx, gy) }
-                        }
+                columns: searchView.width > 1080 ? 3 : 2
+                columnSpacing: 20
+                rowSpacing: 0
+                Repeater {
+                    model: searchView.tracks.slice(0, searchView.width > 1080 ? 9 : 8)
+                    TrackTile {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        track: modelData
+                        showAlbum: true
+                        currentTrackId: searchView.currentTrackId
+                        isPlaying: searchView.isPlaying
+                        onPlayed: searchView.playTrackList(searchView.tracks, index, false)
+                        onMenuRequested: function(gx, gy) { searchView.openTrackMenu(modelData, gx, gy) }
                     }
                 }
             }
@@ -130,7 +153,7 @@ SmoothFlickable {
             visible: searchView.artists.length > 0
             Layout.fillWidth: true
             spacing: 12
-            SectionTitle { text: qsTr("Artists") }
+            SectionTitle { text: qsTr("Artists"); link: searchView.more; onClicked: searchView.all("artists", text) }
             HorizontalShelf {
                 Layout.fillWidth: true
                 Layout.rightMargin: -36
@@ -139,13 +162,13 @@ SmoothFlickable {
             }
         }
         ResultShelf {
-            title: qsTr("Albums"); items: searchView.albums
+            title: qsTr("Albums"); items: searchView.albums; kind: "albums"
             onOpened: function(x) { searchView.openAlbum(x) }
             onPlayed: function(x) { searchView.playAlbum(x) }
             onMenu: function(x, gx, gy) { searchView.openAlbumMenu(x, gx, gy) }
         }
         ResultShelf {
-            title: qsTr("Playlists"); items: searchView.playlists
+            title: qsTr("Playlists"); items: searchView.playlists; kind: "playlists"
             onOpened: function(x) { searchView.openPlaylist(x) }
             onPlayed: function(x) { searchView.playPlaylist(x) }
             onMenu: function(x, gx, gy) { searchView.openPlaylistMenu(x, gx, gy) }
@@ -156,13 +179,14 @@ SmoothFlickable {
         id: shelf
         property string title: ""
         property var items: []
+        property string kind: ""
         signal opened(var x)
         signal played(var x)
         signal menu(var x, real gx, real gy)
         visible: items.length > 0
         Layout.fillWidth: true
         spacing: 12
-        SectionTitle { text: shelf.title }
+        SectionTitle { text: shelf.title; link: searchView.more; onClicked: searchView.all(shelf.kind, shelf.title) }
         HorizontalShelf {
             Layout.fillWidth: true
             Layout.rightMargin: -36

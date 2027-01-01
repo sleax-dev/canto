@@ -307,6 +307,10 @@ impl qobject::CantoBackend {
         self.as_mut().set_is_playing(false);
         self.as_mut().rust_mut().restored_not_started = true;
         self.as_mut().rust_mut().media_bridge.update_playback(false);
+        if *self.as_ref().stop_after_song() {
+            self.as_mut().set_stop_after_song(false);
+            return;
+        }
         let repeat = *self.as_ref().repeat_mode();
         if repeat == 2 {
             if let Some(cur) = self.rust().current_track.clone() {
@@ -620,6 +624,56 @@ impl qobject::CantoBackend {
         if let Some(t) = item {
             self.start_playing_track(t);
         }
+    }
+
+    /// Both counted from the first song that is still to come
+    pub fn move_queue_item(mut self: Pin<&mut Self>, from: i32, to: i32) {
+        {
+            let mut rust = self.as_mut().rust_mut();
+            let first = (rust.queue_index + 1).min(rust.queue.len());
+            move_item(&mut rust.queue[first..], from, to);
+        }
+        self.refresh_queue_props();
+    }
+
+    pub fn set_output_level(&self, level: f64) {
+        self.rust().audio.set_volume(level.clamp(0.0, 1.0) as f32);
+    }
+
+    /// Signing out: whatever came from Apple stops and leaves the queue
+    pub(super) fn forget_apple_playback(mut self: Pin<&mut Self>) {
+        let from_apple = self.rust().current_track.as_ref().is_none_or(|t| t.source == TrackSource::AppleMusic);
+        {
+            let mut guard = self.as_mut().rust_mut();
+            let rust = &mut *guard;
+            rust.queue.retain(|t| t.source == TrackSource::Local);
+            rust.history.retain(|t| t.source == TrackSource::Local);
+            let current = rust.current_track.as_ref().map(|t| t.id.clone());
+            rust.queue_index = rust.queue.iter().position(|t| Some(&t.id) == current.as_ref()).unwrap_or(0);
+            rust.catalog_tracks.clear();
+            if from_apple {
+                rust.current_track = None;
+                rust.radio_active = false;
+                rust.queue.clear();
+                rust.audio.stop();
+                rust.media_bridge.update_playback(false);
+                rust.discord_rpc.clear();
+                if let Some(db) = rust.db.as_ref() {
+                    let _ = db.set_kv("last_played_track", "");
+                }
+            }
+        }
+        if from_apple {
+            self.as_mut().emit_apple_cmd(serde_json::json!({ "action": "pause" }));
+            self.as_mut().set_is_playing(false);
+            self.as_mut().set_current_track_json(QString::from("{}"));
+            self.as_mut().set_position_ms(0);
+            self.as_mut().set_duration_ms(0);
+            self.as_mut().set_playback_engine(QString::from("local"));
+            self.as_mut().set_active_audio_badge(QString::from(""));
+            self.as_mut().set_lyrics_json(QString::from("{}"));
+        }
+        self.refresh_queue_props();
     }
 
     pub fn remove_queue_index(mut self: Pin<&mut Self>, index: i32) {

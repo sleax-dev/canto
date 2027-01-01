@@ -19,6 +19,7 @@ Item {
     signal seekTo(real ms)
     signal playQueueIndex(int index)
     signal removeQueueIndex(int index)
+    signal moveQueueItem(int from, int to)
     signal playHistoryTrack(var track)
     signal clearQueue()
     signal toggleAutoplay()
@@ -54,6 +55,7 @@ Item {
         autoplayEnabled: panel.autoplayEnabled
         onPlayIndex: function(i) { panel.playQueueIndex(i) }
         onRemoveIndex: function(i) { panel.removeQueueIndex(i) }
+        onMoveIndex: function(a, b) { panel.moveQueueItem(a, b) }
         onPlayHistory: function(t) { panel.playHistoryTrack(t) }
         onClearQueue: panel.clearQueue()
         onToggleAutoplay: panel.toggleAutoplay()

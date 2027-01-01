@@ -21,6 +21,7 @@ SmoothFlickable {
     signal addToLibrary()
     property var shelves: [] // what Apple lists under the songs
     signal openItem(var item)
+    signal seeAll(string key, string title)
     signal playItem(var item)
     signal openItemMenu(var item, real gx, real gy)
     readonly property bool ownList: !isAlbum && String(info.id || "").indexOf("am_pl_p.") === 0 // already in the library
@@ -336,6 +337,8 @@ SmoothFlickable {
             model: page.shelves
             ShelfRow {
                 title: modelData.title; items: modelData.items
+                link: items.length >= 8
+                onTitleClicked: page.seeAll("albums/" + page.info.catalogId + "/" + modelData.id, title)
                 tile: Theme.tileWidth(page.width, page.width > 1150 ? 6 : 5, 20, 140, 210)
                 onOpened: function(x) { page.openItem(x) }
                 onPlayed: function(x) { page.playItem(x) }

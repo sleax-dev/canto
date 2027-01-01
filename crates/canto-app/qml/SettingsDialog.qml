@@ -19,6 +19,12 @@ Item {
     signal importRequested()
     signal signInRequested()
     signal folderRequested()
+    signal signOutRequested()
+    signal offlineFolderRequested()
+    signal filesRequested()
+    property var actions: [] // [{id, label, keys}] what has a keyboard shortcut
+    property string capturing: "" // the one that waits for new keys
+    onSectionChanged: capturing = ""
 
     readonly property var sections: [
         { id: "general", icon: "settings", label: qsTr("General") },
@@ -32,7 +38,28 @@ Item {
         patch[key] = value
         backend.saveSettings(JSON.stringify(Object.assign({}, settings, patch)))
     }
-    onOpenChanged: if (open) account.reset()
+    onOpenChanged: { capturing = ""; if (open) account.reset() }
+    function keysOf(a) { return (settings.shortcuts || {})[a.id] || a.keys }
+    function pretty(keys) {
+        return keys.split("+").map(function(k) { return ({ Left: "←", Right: "→", Up: "↑", Down: "↓", Space: qsTr("Space") })[k] || k }).join(" + ")
+    }
+    function setKeys(id, keys) {
+        var next = Object.assign({}, settings.shortcuts || {})
+        if (keys) next[id] = keys; else delete next[id]
+        set("shortcuts", next)
+    }
+    // "Ctrl+Shift+F" for a pressed key; empty while only Ctrl, Alt or Shift are down
+    function keyName(ev) {
+        var named = {}
+        named[Qt.Key_Space] = "Space"; named[Qt.Key_Left] = "Left"; named[Qt.Key_Right] = "Right"; named[Qt.Key_Up] = "Up"; named[Qt.Key_Down] = "Down"
+        named[Qt.Key_Return] = "Return"; named[Qt.Key_Home] = "Home"; named[Qt.Key_End] = "End"; named[Qt.Key_PageUp] = "PgUp"; named[Qt.Key_PageDown] = "PgDown"
+        named[Qt.Key_Comma] = ","; named[Qt.Key_Period] = "."; named[Qt.Key_Minus] = "-"; named[Qt.Key_Slash] = "/"; named[Qt.Key_Delete] = "Del"
+        var k = named[ev.key]
+        if (!k && ((ev.key >= Qt.Key_A && ev.key <= Qt.Key_Z) || (ev.key >= Qt.Key_0 && ev.key <= Qt.Key_9))) k = String.fromCharCode(ev.key)
+        if (!k && ev.key >= Qt.Key_F1 && ev.key <= Qt.Key_F12) k = "F" + (ev.key - Qt.Key_F1 + 1)
+        if (!k) return ""
+        return (ev.modifiers & Qt.ControlModifier ? "Ctrl+" : "") + (ev.modifiers & Qt.AltModifier ? "Alt+" : "") + (ev.modifiers & Qt.ShiftModifier ? "Shift+" : "") + (ev.modifiers & Qt.MetaModifier ? "Meta+" : "") + k
+    }
 
     visible: opacity > 0.01
     enabled: open // no second click while fading out
@@ -175,7 +202,7 @@ Item {
                         visible: account.signedIn
                         Line { title: qsTr("Library"); note: qsTr("Songs, playlists and favorites follow your Apple Music account."); PillButton { text: qsTr("Sync Now"); plain: true; onClicked: dlg.backend.syncAppleLibrary() } }
                         Line { title: qsTr("Import from Spotify or YouTube"); note: qsTr("Through Apple's own transfer page."); PillButton { text: qsTr("Import…"); plain: true; onClicked: { dlg.closeRequested(); dlg.importRequested() } } }
-                        Line { title: qsTr("Apple Account"); note: qsTr("Signing out removes your Apple library from this computer."); PillButton { text: qsTr("Sign Out"); plain: true; onClicked: dlg.backend.signOutApple() } }
+                        Line { title: qsTr("Apple Account"); note: qsTr("Signing out removes your Apple library from this computer."); PillButton { text: qsTr("Sign Out"); plain: true; onClicked: dlg.signOutRequested() } }
                     }
                 }
 
@@ -187,6 +214,23 @@ Item {
                     Group {
                         Line { title: qsTr("Language"); Segments { options: [["system", qsTr("System")], ["en", "English"], ["tr", "Türkçe"]]; value: dlg.settings.language || "system"; onPicked: function(v) { dlg.set("language", v) } } }
                         Line { title: qsTr("Appearance"); Segments { options: [["system", qsTr("System")], ["dark", qsTr("Dark")], ["light", qsTr("Light")]]; value: dlg.settings.appearance || "system"; onPicked: function(v) { dlg.set("appearance", v) } } }
+                        Line {
+                            title: qsTr("Highlight color")
+                            Repeater {
+                                model: Object.keys(Theme.accents)
+                                Rectangle {
+                                    readonly property bool on: Theme.accentName === modelData
+                                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                                    width: 20; height: 20; radius: 10
+                                    color: Theme.accents[modelData][Theme.dark ? 0 : 1]
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modelData
+                                    Accessible.checked: on
+                                    Rectangle { anchors.centerIn: parent; width: 28; height: 28; radius: 14; color: "transparent"; border.width: 2; border.color: parent.on ? parent.color : Theme.textTertiary; visible: parent.on || dot.containsMouse }
+                                    MouseArea { id: dot; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: dlg.set("accent", modelData) }
+                                }
+                            }
+                        }
                         Line { title: qsTr("Player position"); Segments { options: [["top", qsTr("Top")], ["bottom", qsTr("Bottom")]]; value: dlg.settings.playerPosition || "top"; onPicked: function(v) { dlg.set("playerPosition", v) } } }
                         Line { title: qsTr("Window blur"); note: qsTr("Lets the desktop show softly through the window. KDE Plasma only."); visible: dlg.backend && dlg.backend.windowBlur; Toggle { checked: dlg.settings.windowBlur !== false; onToggled: dlg.set("windowBlur", !checked) } }
                         Line { title: qsTr("Reduce motion"); note: qsTr("Fewer animations and a still lyrics background."); Toggle { checked: !!dlg.backend && dlg.backend.reducedMotion; onToggled: dlg.backend.toggleReducedMotion() } }
@@ -196,6 +240,10 @@ Item {
                         Line { title: qsTr("Open Canto at login"); note: qsTr("Starts together with your computer."); Toggle { checked: !!dlg.backend && dlg.backend.autostart; onToggled: dlg.backend.changeAutostart(!checked) } }
                         Line { title: qsTr("Keep playing when the window is closed"); note: qsTr("Canto stays in the system tray. Quit it from there."); Toggle { checked: dlg.settings.closeToTray !== false; onToggled: dlg.set("closeToTray", !checked) } }
                         Line { title: qsTr("Open Apple Music links in Canto"); note: qsTr("All other links keep opening in your browser."); visible: !!dlg.backend && dlg.backend.linksAvailable; Toggle { checked: !!dlg.backend && dlg.backend.openLinks; onToggled: dlg.backend.changeOpenLinks(!checked) } }
+                    }
+                    Group {
+                        title: qsTr("Offline music")
+                        Line { title: dlg.backend ? dlg.backend.offlineFolder : ""; note: qsTr("Files you add are copied here and play without internet or an account. You can also drop them onto the window."); PillButton { text: qsTr("Change…"); plain: true; onClicked: dlg.offlineFolderRequested() } PillButton { text: qsTr("Add Files…"); plain: true; onClicked: dlg.filesRequested() } }
                     }
                     Group {
                         title: qsTr("Local music folders")
@@ -213,7 +261,8 @@ Item {
                     Layout.fillWidth: true
                     spacing: 16
                     Group {
-                        Line { title: qsTr("Autoplay"); note: qsTr("Similar songs keep playing when the queue ends."); Toggle { checked: !!dlg.backend && dlg.backend.autoplayEnabled; onToggled: dlg.backend.toggleAutoplay() } }
+                        Line { visible: !!dlg.backend && dlg.backend.appleSignedIn; title: qsTr("Autoplay"); note: qsTr("Similar songs keep playing when the queue ends."); Toggle { checked: !!dlg.backend && dlg.backend.autoplayEnabled; onToggled: dlg.backend.toggleAutoplay() } }
+                        Line { title: qsTr("Smooth transitions"); note: qsTr("Songs fade out at the end and the next one fades in."); Toggle { checked: !!dlg.settings.smoothTransitions; onToggled: dlg.set("smoothTransitions", !checked) } }
                         Line { title: qsTr("Lyrics size"); Segments { options: [["small", qsTr("Small")], ["normal", qsTr("Normal")], ["large", qsTr("Large")]]; value: dlg.settings.lyricsSize || "normal"; onPicked: function(v) { dlg.set("lyricsSize", v) } } }
                     }
                     Group {
@@ -272,14 +321,45 @@ Item {
                 }
 
                 // ======== shortcuts
-                Group {
+                ColumnLayout {
+                    id: keyList
                     visible: dlg.section === "shortcuts"
-                    Repeater {
-                        model: [["Space", qsTr("Play or pause")], ["Ctrl + ←  /  →", qsTr("Previous or next song")], ["Alt + ←  /  →", qsTr("Back or forward (also the side buttons of the mouse)")], ["Ctrl + F", qsTr("Search")], ["Ctrl + L", qsTr("Lyrics")], ["Ctrl + U", qsTr("Up Next")], ["Ctrl + Shift + F", qsTr("Full player")], ["Ctrl + I", qsTr("Song info")], ["Ctrl + ,", qsTr("Settings")], ["Esc", qsTr("Close or go back")]]
-                        Line {
-                            title: modelData[1]
-                            Rectangle { implicitWidth: keys.implicitWidth + 16; implicitHeight: 24; radius: 6; color: Theme.bgSurface2; Words { id: keys; anchors.centerIn: parent; text: modelData[0]; font.pixelSize: 12 } }
+                    Layout.fillWidth: true
+                    spacing: 16
+                    property string taken: ""
+                    Words { Layout.fillWidth: true; text: keyList.taken ? qsTr("Already used for “%1”").arg(keyList.taken) : qsTr("Click a shortcut, then press the new keys."); font.pixelSize: 12; color: keyList.taken ? Theme.danger : Theme.textSecondary }
+                    Group {
+                        Repeater {
+                            model: dlg.actions
+                            Line {
+                                id: keyLine
+                                readonly property bool changed: !!(dlg.settings.shortcuts || {})[modelData.id]
+                                readonly property bool waiting: dlg.capturing === modelData.id
+                                title: modelData.label
+                                IconButton { visible: keyLine.changed; anchors.verticalCenter: parent ? parent.verticalCenter : undefined; implicitWidth: 24; implicitHeight: 24; icon: "close"; iconSize: 9; iconColor: Theme.textSecondary; label: qsTr("Reset"); onClicked: dlg.setKeys(modelData.id, "") }
+                                Rectangle {
+                                    id: keyBox
+                                    implicitWidth: keys.implicitWidth + 18; implicitHeight: 26; radius: 7
+                                    color: keyArea.containsMouse || keyLine.waiting ? Theme.popupHover : Theme.bgSurface2
+                                    border.width: keyLine.waiting ? 1 : 0; border.color: Theme.controlTint
+                                    Words { id: keys; anchors.centerIn: parent; text: keyLine.waiting ? qsTr("Press keys…") : dlg.pretty(dlg.keysOf(modelData)); font.pixelSize: 12 }
+                                    MouseArea { id: keyArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { keyList.taken = ""; dlg.capturing = keyLine.waiting ? "" : modelData.id; keyBox.forceActiveFocus() } }
+                                    Keys.onShortcutOverride: function(ev) { ev.accepted = keyLine.waiting }
+                                    Keys.onPressed: function(ev) {
+                                        if (!keyLine.waiting) return
+                                        ev.accepted = true
+                                        if (ev.key === Qt.Key_Escape) { dlg.capturing = ""; return }
+                                        var name = dlg.keyName(ev)
+                                        if (!name) return
+                                        var other = dlg.actions.find(function(a) { return a.id !== modelData.id && dlg.keysOf(a) === name })
+                                        keyList.taken = other ? other.label : ""
+                                        dlg.capturing = ""
+                                        if (!other) dlg.setKeys(modelData.id, name === modelData.keys ? "" : name)
+                                    }
+                                }
+                            }
                         }
+                        Line { title: qsTr("Close or go back"); Words { text: "Esc"; font.pixelSize: 12; color: Theme.textSecondary } }
                     }
                 }
 

@@ -18,4 +18,31 @@
             </translation>
         </message>
     </context>
+    <context>
+        <name>Main</name>
+        <message numerus="yes">
+            <source>Stops in %n minute(s)</source>
+            <translation>
+                <numerusform>Stops in %n minute</numerusform>
+                <numerusform>Stops in %n minutes</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n minute(s)</source>
+            <translation>
+                <numerusform>%n minute</numerusform>
+                <numerusform>%n minutes</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
+        <name>PlaylistEditor</name>
+        <message numerus="yes">
+            <source>%n song(s)</source>
+            <translation>
+                <numerusform>%n song</numerusform>
+                <numerusform>%n songs</numerusform>
+            </translation>
+        </message>
+    </context>
 </TS>

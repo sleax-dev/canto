@@ -31,6 +31,10 @@
             <translation>Popüler Şarkılar</translation>
         </message>
         <message>
+            <source>Top Songs by %1</source>
+            <translation>%1: En Çok Dinlenenler</translation>
+        </message>
+        <message>
             <source>Albums</source>
             <translation>Albümler</translation>
         </message>
@@ -68,6 +72,66 @@
     </context>
     <context>
         <name>Backend</name>
+        <message>
+            <source>%1 songs deleted from your library</source>
+            <translation>%1 şarkı kütüphanenden silindi</translation>
+        </message>
+        <message>
+            <source>Apple Music did not delete everything, try again</source>
+            <translation>Apple Music hepsini silmedi, yeniden dene</translation>
+        </message>
+        <message>
+            <source>The playlist could not be changed in Apple Music, try again</source>
+            <translation>Liste Apple Music'te değiştirilemedi, yeniden dene</translation>
+        </message>
+        <message>
+            <source>The song could not be removed, try again</source>
+            <translation>Şarkı çıkarılamadı, yeniden dene</translation>
+        </message>
+        <message>
+            <source>Playlist saved</source>
+            <translation>Liste kaydedildi</translation>
+        </message>
+        <message>
+            <source>Could not be deleted, try again</source>
+            <translation>Silinemedi, yeniden dene</translation>
+        </message>
+        <message>
+            <source>The folder could not be created, try again</source>
+            <translation>Klasör oluşturulamadı, yeniden dene</translation>
+        </message>
+        <message>
+            <source>Folder created</source>
+            <translation>Klasör oluşturuldu</translation>
+        </message>
+        <message>
+            <source>The playlist could not be moved, try again</source>
+            <translation>Liste taşınamadı, yeniden dene</translation>
+        </message>
+        <message>
+            <source>Playlist moved</source>
+            <translation>Liste taşındı</translation>
+        </message>
+        <message>
+            <source>The folder could not be deleted, try again</source>
+            <translation>Klasör silinemedi, yeniden dene</translation>
+        </message>
+        <message>
+            <source>Folder deleted</source>
+            <translation>Klasör silindi</translation>
+        </message>
+        <message>
+            <source>Adding music…</source>
+            <translation>Müzik ekleniyor…</translation>
+        </message>
+        <message>
+            <source>No new music files found there</source>
+            <translation>Orada yeni müzik dosyası bulunamadı</translation>
+        </message>
+        <message>
+            <source>The files could not be copied. Is there enough space?</source>
+            <translation>Dosyalar kopyalanamadı. Yeterli yer var mı?</translation>
+        </message>
         <message>
             <source>%1 local songs scanned</source>
             <translation>%1 yerel şarkı tarandı</translation>
@@ -393,6 +457,13 @@
         </message>
     </context>
     <context>
+        <name>DragHandle</name>
+        <message>
+            <source>Drag to move</source>
+            <translation>Taşımak için sürükle</translation>
+        </message>
+    </context>
+    <context>
         <name>EditorialView</name>
         <message>
             <source>This page could not be loaded right now.</source>
@@ -540,6 +611,10 @@
             <translation>Dosya &amp; Ses</translation>
         </message>
         <message>
+            <source>Credits</source>
+            <translation>Künye</translation>
+        </message>
+        <message>
             <source>Song</source>
             <translation>Parça</translation>
         </message>
@@ -558,6 +633,14 @@
         <message>
             <source>Year</source>
             <translation>Yıl</translation>
+        </message>
+        <message>
+            <source>Loading…</source>
+            <translation>Yükleniyor…</translation>
+        </message>
+        <message>
+            <source>Apple has no credits for this song.</source>
+            <translation>Apple'da bu şarkının künyesi yok.</translation>
         </message>
         <message>
             <source>Source</source>
@@ -617,10 +700,6 @@
         <message>
             <source>Home</source>
             <translation>Ana Sayfa</translation>
-        </message>
-        <message>
-            <source>Sign in with Apple</source>
-            <translation>Apple ile Giriş Yap</translation>
         </message>
         <message>
             <source>Top Picks for You</source>
@@ -714,6 +793,10 @@
         <message>
             <source>Recently Added</source>
             <translation>Son Eklenenler</translation>
+        </message>
+        <message>
+            <source>Add Files</source>
+            <translation>Dosya Ekle</translation>
         </message>
         <message>
             <source>Add Folder</source>
@@ -833,8 +916,20 @@
             <translation>Parça Bilgisi</translation>
         </message>
         <message>
+            <source>Credits and Info</source>
+            <translation>Künye ve Bilgi</translation>
+        </message>
+        <message>
             <source>Add to Library</source>
             <translation>Kütüphaneye Ekle</translation>
+        </message>
+        <message>
+            <source>Remove from Playlist</source>
+            <translation>Listeden Çıkar</translation>
+        </message>
+        <message>
+            <source>Delete from Library</source>
+            <translation>Kütüphaneden Sil</translation>
         </message>
         <message>
             <source>Add to “%1”</source>
@@ -873,16 +968,92 @@
             <translation>Çalma Listesini Aç</translation>
         </message>
         <message>
+            <source>Edit Playlist…</source>
+            <translation>Listeyi Düzenle…</translation>
+        </message>
+        <message>
             <source>Smart Playlist</source>
             <translation>Akıllı Çalma Listesi</translation>
+        </message>
+        <message>
+            <source>Move to Folder…</source>
+            <translation>Klasöre Taşı…</translation>
         </message>
         <message>
             <source>Delete Playlist</source>
             <translation>Listeyi Sil</translation>
         </message>
         <message>
+            <source>Out of “%1”</source>
+            <translation>“%1” klasöründen çıkar</translation>
+        </message>
+        <message>
+            <source>New Folder</source>
+            <translation>Yeni Klasör</translation>
+        </message>
+        <message>
+            <source>Move to Folder</source>
+            <translation>Klasöre Taşı</translation>
+        </message>
+        <message>
+            <source>Delete Folder</source>
+            <translation>Klasörü Sil</translation>
+        </message>
+        <message>
             <source>Add to Playlist</source>
             <translation>Listeye Ekle</translation>
+        </message>
+        <message>
+            <source>Play or pause</source>
+            <translation>Çal veya duraklat</translation>
+        </message>
+        <message>
+            <source>Next song</source>
+            <translation>Sonraki şarkı</translation>
+        </message>
+        <message>
+            <source>Previous song</source>
+            <translation>Önceki şarkı</translation>
+        </message>
+        <message>
+            <source>Back (also a side button of the mouse)</source>
+            <translation>Geri (farenin yan düğmesi de olur)</translation>
+        </message>
+        <message>
+            <source>Forward (also a side button of the mouse)</source>
+            <translation>İleri (farenin yan düğmesi de olur)</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation>Ara</translation>
+        </message>
+        <message>
+            <source>Lyrics</source>
+            <translation>Sözler</translation>
+        </message>
+        <message>
+            <source>Up Next</source>
+            <translation>Sıradakiler</translation>
+        </message>
+        <message>
+            <source>Full player</source>
+            <translation>Tam ekran</translation>
+        </message>
+        <message>
+            <source>Song info</source>
+            <translation>Şarkı bilgisi</translation>
+        </message>
+        <message>
+            <source>Choose where added music is kept</source>
+            <translation>Eklenen müziğin duracağı yeri seç</translation>
+        </message>
+        <message>
+            <source>Add music files</source>
+            <translation>Müzik dosyası ekle</translation>
+        </message>
+        <message>
+            <source>Music</source>
+            <translation>Müzik</translation>
         </message>
         <message>
             <source>Choose a local music folder (FLAC, ALAC, WAV, MP3)</source>
@@ -933,6 +1104,34 @@
             <translation>Ayarlar</translation>
         </message>
         <message>
+            <source>Stops after this song</source>
+            <translation>Bu şarkıdan sonra durur</translation>
+        </message>
+        <message numerus="yes">
+            <source>Stops in %n minute(s)</source>
+            <translation>
+                <numerusform>%n dakika sonra durur</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n minute(s)</source>
+            <translation>
+                <numerusform>%n dakika</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>At the end of this song</source>
+            <translation>Bu şarkının sonunda</translation>
+        </message>
+        <message>
+            <source>Turn Off</source>
+            <translation>Kapat</translation>
+        </message>
+        <message>
+            <source>Sleep Timer</source>
+            <translation>Uyku Zamanlayıcısı</translation>
+        </message>
+        <message>
             <source>New Playlist</source>
             <translation>Yeni Çalma Listesi</translation>
         </message>
@@ -955,6 +1154,34 @@
         <message>
             <source>Cancel</source>
             <translation>Vazgeç</translation>
+        </message>
+        <message>
+            <source>Sign in to use this</source>
+            <translation>Bunun için giriş yap</translation>
+        </message>
+        <message>
+            <source>Without an account you can look around, hear previews and play your own files. Lyrics, queue, favorites, playlists, radio and full songs need your Apple Music account.</source>
+            <translation>Hesap olmadan gezebilir, önizleme dinleyebilir ve kendi dosyalarını çalabilirsin. Sözler, sıra, favoriler, listeler, radyo ve şarkıların tamamı için Apple Music hesabın gerekir.</translation>
+        </message>
+        <message>
+            <source>Sign out?</source>
+            <translation>Çıkış yapılsın mı?</translation>
+        </message>
+        <message>
+            <source>The music stops and your Apple library is removed from this computer. Nothing changes in your Apple Music account, and it all comes back when you sign in again.</source>
+            <translation>Müzik durur ve Apple kütüphanen bu bilgisayardan kaldırılır. Apple Music hesabında hiçbir şey değişmez, yeniden girince hepsi geri gelir.</translation>
+        </message>
+        <message>
+            <source>Sign Out</source>
+            <translation>Çıkış Yap</translation>
+        </message>
+        <message>
+            <source>It is deleted from your Apple Music library on all your devices. Files on this computer are not touched.</source>
+            <translation>Apple Music kütüphanenden, bütün cihazlarından silinir. Bu bilgisayardaki dosyalara dokunulmaz.</translation>
+        </message>
+        <message>
+            <source>Drop to add to Canto</source>
+            <translation>Canto'ya eklemek için bırak</translation>
         </message>
         <message>
             <source>One thing is missing</source>
@@ -1068,6 +1295,43 @@
         </message>
     </context>
     <context>
+        <name>PlaylistEditor</name>
+        <message>
+            <source>Edit Playlist</source>
+            <translation>Listeyi Düzenle</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Ad</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Kaldır</translation>
+        </message>
+        <message>
+            <source>Loading…</source>
+            <translation>Yükleniyor…</translation>
+        </message>
+        <message>
+            <source>This playlist has no songs yet.</source>
+            <translation>Bu listede henüz parça yok.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n song(s)</source>
+            <translation>
+                <numerusform>%n şarkı</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Vazgeç</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Kaydet</translation>
+        </message>
+    </context>
+    <context>
         <name>QueueList</name>
         <message>
             <source>History</source>
@@ -1109,8 +1373,12 @@
             <translation>“%1” için sonuç yok</translation>
         </message>
         <message>
-            <source>Top Result</source>
-            <translation>En İyi Sonuç</translation>
+            <source>%1: “%2”</source>
+            <translation>%1: “%2”</translation>
+        </message>
+        <message>
+            <source>Top Results</source>
+            <translation>En İyi Sonuçlar</translation>
         </message>
         <message>
             <source>Play</source>
@@ -1119,6 +1387,22 @@
         <message>
             <source>Song</source>
             <translation>Parça</translation>
+        </message>
+        <message>
+            <source>Album</source>
+            <translation>Albüm</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Çalma Listesi</translation>
+        </message>
+        <message>
+            <source>Artist</source>
+            <translation>Sanatçı</translation>
+        </message>
+        <message>
+            <source>Station</source>
+            <translation>İstasyon</translation>
         </message>
         <message>
             <source>Songs</source>
@@ -1135,6 +1419,17 @@
         <message>
             <source>Playlists</source>
             <translation>Çalma Listeleri</translation>
+        </message>
+    </context>
+    <context>
+        <name>SeeAllView</name>
+        <message>
+            <source>This list could not be loaded.</source>
+            <translation>Bu liste yüklenemedi.</translation>
+        </message>
+        <message>
+            <source>Nothing here</source>
+            <translation>Burada bir şey yok</translation>
         </message>
     </context>
     <context>
@@ -1158,6 +1453,10 @@
         <message>
             <source>About</source>
             <translation>Hakkında</translation>
+        </message>
+        <message>
+            <source>Space</source>
+            <translation>Boşluk</translation>
         </message>
         <message>
             <source>My Account</source>
@@ -1256,6 +1555,10 @@
             <translation>Açık</translation>
         </message>
         <message>
+            <source>Highlight color</source>
+            <translation>Vurgu rengi</translation>
+        </message>
+        <message>
             <source>Player position</source>
             <translation>Oynatıcının yeri</translation>
         </message>
@@ -1324,6 +1627,22 @@
             <translation>Diğer bütün bağlantılar tarayıcında açılmaya devam eder.</translation>
         </message>
         <message>
+            <source>Offline music</source>
+            <translation>Çevrimdışı müzik</translation>
+        </message>
+        <message>
+            <source>Files you add are copied here and play without internet or an account. You can also drop them onto the window.</source>
+            <translation>Eklediğin dosyalar buraya kopyalanır, internet ve hesap olmadan çalar. Dosyaları pencereye sürükleyip bırakabilirsin.</translation>
+        </message>
+        <message>
+            <source>Change…</source>
+            <translation>Değiştir…</translation>
+        </message>
+        <message>
+            <source>Add Files…</source>
+            <translation>Dosya Ekle…</translation>
+        </message>
+        <message>
             <source>Local music folders</source>
             <translation>Yerel müzik klasörleri</translation>
         </message>
@@ -1346,6 +1665,14 @@
         <message>
             <source>Similar songs keep playing when the queue ends.</source>
             <translation>Sıra bitince benzer şarkılar çalmaya devam eder.</translation>
+        </message>
+        <message>
+            <source>Smooth transitions</source>
+            <translation>Yumuşak geçiş</translation>
+        </message>
+        <message>
+            <source>Songs fade out at the end and the next one fades in.</source>
+            <translation>Şarkı sonunda yavaşça kısılır, sıradaki yavaşça açılır.</translation>
         </message>
         <message>
             <source>Lyrics size</source>
@@ -1404,40 +1731,20 @@
             <translation>Çaldığın şarkıları kaydeder. Kendi API hesabın gerekir.</translation>
         </message>
         <message>
-            <source>Play or pause</source>
-            <translation>Çal veya duraklat</translation>
+            <source>Already used for “%1”</source>
+            <translation>Bu tuşlar “%1” için kullanılıyor</translation>
         </message>
         <message>
-            <source>Previous or next song</source>
-            <translation>Önceki veya sonraki şarkı</translation>
+            <source>Click a shortcut, then press the new keys.</source>
+            <translation>Bir kısayola tıkla, sonra yeni tuşlara bas.</translation>
         </message>
         <message>
-            <source>Back or forward (also the side buttons of the mouse)</source>
-            <translation>Geri veya ileri (farenin yan tuşları da olur)</translation>
+            <source>Reset</source>
+            <translation>Sıfırla</translation>
         </message>
         <message>
-            <source>Search</source>
-            <translation>Ara</translation>
-        </message>
-        <message>
-            <source>Lyrics</source>
-            <translation>Sözler</translation>
-        </message>
-        <message>
-            <source>Up Next</source>
-            <translation>Sıradakiler</translation>
-        </message>
-        <message>
-            <source>Full player</source>
-            <translation>Tam ekran</translation>
-        </message>
-        <message>
-            <source>Song info</source>
-            <translation>Şarkı bilgisi</translation>
-        </message>
-        <message>
-            <source>Settings</source>
-            <translation>Ayarlar</translation>
+            <source>Press keys…</source>
+            <translation>Tuşlara bas…</translation>
         </message>
         <message>
             <source>Close or go back</source>
@@ -1609,6 +1916,22 @@
         <message>
             <source>Playlist name, then Enter</source>
             <translation>Liste adı, sonra Enter</translation>
+        </message>
+        <message>
+            <source>Folder name, then Enter</source>
+            <translation>Klasör adı, sonra Enter</translation>
+        </message>
+        <message>
+            <source>Your music is waiting</source>
+            <translation>Müziğin seni bekliyor</translation>
+        </message>
+        <message>
+            <source>Sign in for full songs, your library, playlists and lyrics.</source>
+            <translation>Şarkıların tamamı, kütüphanen, listelerin ve sözler için giriş yap.</translation>
+        </message>
+        <message>
+            <source>Sign in with Apple</source>
+            <translation>Apple ile Giriş Yap</translation>
         </message>
         <message>
             <source>Favorite Songs</source>

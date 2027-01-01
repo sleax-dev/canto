@@ -116,6 +116,11 @@ impl qobject::CantoBackend {
         self.as_mut().set_apple_signed_in(false);
         self.as_mut().set_apple_user_token(QString::from(""));
         self.as_mut().set_recommendations_json(QString::from("[]"));
+        self.as_mut().set_folders_json(QString::from("[]"));
+        if let Some(db) = self.rust().db.as_ref() {
+            let _ = db.set_kv("playlist_folders", "[]");
+        }
+        self.as_mut().forget_apple_playback();
         self.set_status_message(QString::from("Signed out of your Apple Account"));
     }
 

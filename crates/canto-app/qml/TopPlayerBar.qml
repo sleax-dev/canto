@@ -20,6 +20,8 @@ Item {
     property bool isMaximized: false
     // As a capsule over the bottom of the page instead of docked to the top
     property bool floating: false
+    property string sleepText: "" // while the sleep timer runs
+    signal sleepRequested(real gx, real gy)
     readonly property bool hasTrack: !!currentTrack.title
     readonly property bool previewing: audioBadge.indexOf("Preview") === 0
 
@@ -128,6 +130,7 @@ Item {
             WheelHandler { onWheel: function(ev) { topBar.nudgeVolume(ev) } }
         }
         Item { width: 8; height: 1 }
+        IconButton { visible: topBar.sleepText.length > 0; anchors.verticalCenter: parent.verticalCenter; iconSize: 16; icon: "moon"; iconColor: Theme.accent; label: topBar.sleepText; onClicked: function(gx, gy) { topBar.sleepRequested(gx, gy) } }
         ToggleButton { icon: "lyrics"; label: qsTr("Lyrics"); on: topBar.lyricsOpen; onClicked: topBar.toggleLyrics() }
         ToggleButton { icon: "queue"; label: qsTr("Up Next"); on: topBar.queueOpen; onClicked: topBar.toggleQueue() }
         Item { width: topBar.floating ? 6 : topBar.width < 900 ? 4 : 14; height: 1 }
@@ -159,6 +162,7 @@ Item {
 
         Item {
             id: art
+            visible: topBar.hasTrack
             x: 1; y: 1
             width: 40; height: 40
             Rectangle { anchors.fill: parent; color: Theme.bgSurface2; topLeftRadius: 5; bottomLeftRadius: 5 }

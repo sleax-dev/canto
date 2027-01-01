@@ -4,4 +4,4 @@ pub mod scanner;
 
 pub use db::LibraryDb;
 pub use models::*;
-pub use scanner::{scan_music_directory, write_track_tags};
+pub use scanner::{copy_music_into, scan_music_directory, write_track_tags};

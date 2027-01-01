@@ -10,6 +10,38 @@ use crate::models::{default_palette_for_seed, Track, TrackSource};
 
 const SUPPORTED_EXTS: &[&str] = &["flac", "alac", "m4a", "mp3", "wav", "aiff", "aif", "ogg", "opus"];
 
+/// Copies music files (or the ones inside folders) into `folder`. Returns how many are new there.
+pub fn copy_music_into(folder: &Path, sources: &[std::path::PathBuf]) -> std::io::Result<usize> {
+    std::fs::create_dir_all(folder)?;
+    let folder = folder.canonicalize()?;
+    let mut copied = 0;
+    for file in sources.iter().flat_map(|s| WalkDir::new(s).into_iter().filter_map(|e| e.ok())) {
+        let path = file.path();
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        let wanted = path.is_file() && SUPPORTED_EXTS.contains(&ext.to_ascii_lowercase().as_str());
+        if !wanted || path.canonicalize().is_ok_and(|p| p.starts_with(&folder)) {
+            continue;
+        }
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Music");
+        let size = path.metadata()?.len();
+        // Never over another song: the same file is skipped, a different one gets a number
+        let free =
+            (1..).map(|n| folder.join(if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} {n}.{ext}") }));
+        for target in free {
+            match target.metadata() {
+                Ok(m) if m.len() == size => break,
+                Ok(_) => continue,
+                Err(_) => {
+                    std::fs::copy(path, &target)?;
+                    copied += 1;
+                    break;
+                }
+            }
+        }
+    }
+    Ok(copied)
+}
+
 pub fn scan_music_directory(dir: &Path, artwork_cache_dir: &Path) -> Vec<Track> {
     if !dir.exists() {
         return Vec::new();
@@ -195,4 +227,26 @@ pub fn write_track_tags(
         tag.save_to_path(path, WriteOptions::default())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copying_music_never_overwrites_another_song() {
+        let dir = std::env::temp_dir().join(format!("canto-copy-{}", std::process::id()));
+        let (from, to) = (dir.join("from/sub"), dir.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a.mp3"), b"new song").unwrap();
+        std::fs::write(from.join("notes.txt"), b"x").unwrap();
+        std::fs::write(to.join("a.mp3"), b"other").unwrap();
+        assert_eq!(copy_music_into(&to, &[dir.join("from")]).unwrap(), 1);
+        assert_eq!(std::fs::read(to.join("a.mp3")).unwrap(), b"other");
+        assert_eq!(std::fs::read(to.join("a 2.mp3")).unwrap(), b"new song");
+        // Again, and from the folder itself: nothing to do
+        assert_eq!(copy_music_into(&to, &[dir.join("from"), to.clone()]).unwrap(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

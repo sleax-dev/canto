@@ -6,10 +6,23 @@ use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, ORIGIN, REFERER};
 use serde_json::Value;
 
 use canto_core::{
-    default_palette_for_seed, Album, ArtistDetail, ArtistRef, CatalogCharts, HomeShelf, Playlist, Track, TrackSource,
+    default_palette_for_seed, Album, ArtistDetail, ArtistRef, CatalogCharts, HomeShelf, Playlist, PlaylistFolder,
+    Track, TrackSource,
 };
 
 const AMP_API_BASE: &str = "https://amp-api.music.apple.com";
+/// Apple's name for the top level of the playlists
+const ROOT_FOLDER: &str = "p.playlistsroot";
+
+#[derive(Debug, Default)]
+pub struct SearchResults {
+    /// Songs, artists, albums and playlists mixed, each with a `kind`
+    pub top: Vec<Value>,
+    pub tracks: Vec<Track>,
+    pub albums: Vec<Album>,
+    pub playlists: Vec<Playlist>,
+    pub artists: Vec<ArtistRef>,
+}
 
 /// Turkish names where the storefront offers them; elsewhere its own default language
 static TURKISH: AtomicBool = AtomicBool::new(false);
@@ -29,6 +42,8 @@ pub(crate) fn lang(storefront: &str) -> &'static str {
 
 pub struct AppleMusicClient {
     http: reqwest::Client,
+    /// Where the library lives; only tests change it
+    base: String,
 }
 
 impl AppleMusicClient {
@@ -39,7 +54,7 @@ impl AppleMusicClient {
             )
             .build()
             .expect("build reqwest client");
-        Self { http }
+        Self { http, base: AMP_API_BASE.into() }
     }
 
     pub async fn fetch_web_developer_token(&self) -> Result<String> {
@@ -495,7 +510,7 @@ impl AppleMusicClient {
         user_token: &str,
         storefront: &str,
         term: &str,
-    ) -> Result<(Vec<Track>, Vec<Album>, Vec<Playlist>, Vec<ArtistRef>)> {
+    ) -> Result<SearchResults> {
         if dev_token.trim().is_empty() {
             bail!("Apple Music Developer Token is missing");
         }
@@ -503,7 +518,7 @@ impl AppleMusicClient {
         let encoded = urlencoding::encode(term.trim());
         let sf = if storefront.is_empty() { "tr" } else { storefront };
         let url = format!(
-            "{AMP_API_BASE}/v1/catalog/{sf}/search?term={encoded}&types=songs,albums,playlists,artists&limit=20&include%5Bsongs%5D=artists&include%5Balbums%5D=artists&{}",
+            "{AMP_API_BASE}/v1/catalog/{sf}/search?term={encoded}&types=songs,albums,playlists,artists&limit=20&with=topResults&include%5Bsongs%5D=artists&include%5Balbums%5D=artists&{}",
             lang(sf)
         );
         let resp: Value = self.http.get(url).headers(headers).send().await?.error_for_status()?.json().await?;
@@ -548,7 +563,22 @@ impl AppleMusicClient {
                     .collect()
             })
             .unwrap_or_default();
-        Ok((tracks, albums, playlists, artists))
+        // Apple's own mix of artists, songs, albums and playlists, best match first
+        let top = resp["results"]["topResults"]["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|i| match i["type"].as_str()? {
+                "songs" => {
+                    let mut song = serde_json::to_value(parse_apple_track(i)?).ok()?;
+                    song["kind"] = "song".into();
+                    Some(song)
+                }
+                _ => parse_home_item(i),
+            })
+            .take(6)
+            .collect();
+        Ok(SearchResults { top, tracks, albums, playlists, artists })
     }
 
     /// Every page of a `/v1/me/library/...` collection (Apple caps a page at 100)
@@ -563,7 +593,7 @@ impl AppleMusicClient {
         for _ in 0..100 {
             let resp: Value = self
                 .http
-                .get(format!("{AMP_API_BASE}{path}"))
+                .get(format!("{}{path}", self.base))
                 .headers(headers.clone())
                 .send()
                 .await?
@@ -661,6 +691,157 @@ impl AppleMusicClient {
             .await?
             .error_for_status()?;
         Ok(())
+    }
+
+    async fn write(&self, request: reqwest::RequestBuilder, dev_token: &str, user_token: &str) -> Result<Value> {
+        let answer = request.headers(self.build_headers(dev_token, user_token)?).send().await?.error_for_status()?;
+        Ok(answer.json().await.unwrap_or_default()) // most answers are empty
+    }
+
+    pub async fn delete_library_song(&self, dev_token: &str, user_token: &str, id: &str) -> Result<()> {
+        let request = self.http.delete(format!("{}/v1/me/library/songs/{id}", self.base));
+        self.write(request, dev_token, user_token).await.map(|_| ())
+    }
+
+    /// Takes a song out of a playlist, every time it is in there
+    pub async fn remove_from_playlist(&self, dev_token: &str, user_token: &str, list: &str, song: &str) -> Result<()> {
+        let url = format!("{}/v1/me/library/playlists/{list}/tracks?ids%5Blibrary-songs%5D={song}&mode=all", self.base);
+        self.write(self.http.delete(url), dev_token, user_token).await.map(|_| ())
+    }
+
+    pub async fn rename_playlist(&self, dev_token: &str, user_token: &str, list: &str, name: &str) -> Result<()> {
+        let request = self
+            .http
+            .patch(format!("{}/v1/me/library/playlists/{list}", self.base))
+            .json(&serde_json::json!({ "attributes": { "name": name } }));
+        self.write(request, dev_token, user_token).await.map(|_| ())
+    }
+
+    /// Gives a playlist the order the user made. `shown` is what they saw: everything else Apple has
+    /// in the list (music videos, songs added elsewhere meanwhile) keeps its place.
+    pub async fn arrange_playlist(
+        &self,
+        dev_token: &str,
+        user_token: &str,
+        list: &str,
+        shown: &[String],
+        wanted: &[String],
+    ) -> Result<()> {
+        let path = format!("/v1/me/library/playlists/{list}/tracks?limit=100");
+        let now: Vec<(String, String)> = self
+            .fetch_library_pages(dev_token, user_token, &path)
+            .await?
+            .iter()
+            .filter_map(|i| Some((i["id"].as_str()?.to_string(), i["type"].as_str()?.to_string())))
+            .collect();
+        let data: Vec<Value> = arranged(&now, shown, wanted)
+            .into_iter()
+            .map(|(id, kind)| serde_json::json!({ "id": id, "type": kind }))
+            .collect();
+        let request = self
+            .http
+            .put(format!("{}/v1/me/library/playlists/{list}/tracks", self.base))
+            .json(&serde_json::json!({ "data": data }));
+        self.write(request, dev_token, user_token).await.map(|_| ())
+    }
+
+    /// The folders in the sidebar of Apple's apps, outer ones first
+    pub async fn fetch_playlist_folders(&self, dev_token: &str, user_token: &str) -> Result<Vec<PlaylistFolder>> {
+        let mut open = vec![(ROOT_FOLDER.to_string(), String::new())];
+        let mut out: Vec<PlaylistFolder> = Vec::new();
+        // shortcut: 60 folders, raise if anyone ever has more
+        while let (Some((id, _)), true) = (open.pop(), out.len() < 60) {
+            let path = format!("/v1/me/library/playlist-folders/{id}/children?limit=100");
+            for item in self.fetch_library_pages(dev_token, user_token, &path).await? {
+                let Some(child) = item["id"].as_str() else { continue };
+                if item["type"] == "library-playlist-folders" {
+                    let parent = if id == ROOT_FOLDER { String::new() } else { id.clone() };
+                    let name = item["attributes"]["name"].as_str().unwrap_or_default().to_string();
+                    out.push(PlaylistFolder { id: child.to_string(), name, parent, lists: Vec::new() });
+                    open.push((child.to_string(), id.clone()));
+                } else if let Some(folder) = out.iter_mut().find(|f| f.id == id) {
+                    folder.lists.push(format!("am_pl_{child}"));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn create_playlist_folder(&self, dev_token: &str, user_token: &str, name: &str) -> Result<()> {
+        let request =
+            self.http.post(format!("{}/v1/me/library/playlist-folders", self.base)).json(&serde_json::json!({
+                "attributes": { "name": name },
+                "relationships": { "parent": { "data": [{ "id": ROOT_FOLDER, "type": "library-playlist-folders" }] } }
+            }));
+        self.write(request, dev_token, user_token).await.map(|_| ())
+    }
+
+    /// An empty `folder` is the top level
+    pub async fn move_playlist(&self, dev_token: &str, user_token: &str, list: &str, folder: &str) -> Result<()> {
+        let folder = if folder.is_empty() { ROOT_FOLDER } else { folder };
+        let request = self
+            .http
+            .put(format!("{}/v1/me/library/playlists/{list}/parent", self.base))
+            .json(&serde_json::json!({ "data": [{ "id": folder, "type": "library-playlist-folders" }] }));
+        self.write(request, dev_token, user_token).await.map(|_| ())
+    }
+
+    pub async fn delete_playlist_folder(&self, dev_token: &str, user_token: &str, id: &str) -> Result<()> {
+        let request = self.http.delete(format!("{}/v1/me/library/playlist-folders/{id}", self.base));
+        self.write(request, dev_token, user_token).await.map(|_| ())
+    }
+
+    /// Who sang, wrote and produced a song, in Apple's groups: `[{title, people: [{name, roles, artworkUrl}]}]`
+    pub async fn fetch_credits(&self, dev_token: &str, storefront: &str, song_id: &str) -> Result<Vec<Value>> {
+        let sf = if storefront.is_empty() { "tr" } else { storefront };
+        let url = format!("{AMP_API_BASE}/v1/catalog/{sf}/songs/{song_id}?include=credits&{}", lang(sf));
+        Ok(parse_credits(&self.get_json(&url, dev_token).await?["data"][0]))
+    }
+
+    async fn get_json(&self, url: &str, dev_token: &str) -> Result<Value> {
+        let headers = self.build_headers(dev_token, "")?;
+        Ok(self.http.get(url).headers(headers).send().await?.error_for_status()?.json().await?)
+    }
+
+    /// Everything behind a "see all". Keys: `search/{kind}/{words}` and `{artists|albums}/{id}/{view}`.
+    pub async fn fetch_all(&self, dev_token: &str, storefront: &str, key: &str) -> Result<(Vec<Track>, Vec<Value>)> {
+        let sf = if storefront.is_empty() { "tr" } else { storefront };
+        let mut parts = key.splitn(3, '/');
+        let (Some(kind), Some(id), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
+            bail!("unknown list {key}")
+        };
+        let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let words = urlencoding::encode(rest);
+        let mut path = match kind {
+            "search" if plain(id) => {
+                format!(
+                    "/v1/catalog/{sf}/search?term={words}&types={id}&limit=25&include%5Bsongs%5D=artists&{}",
+                    lang(sf)
+                )
+            }
+            "artists" | "albums" if plain(id) && plain(rest) => {
+                format!("/v1/catalog/{sf}/{kind}/{id}/view/{rest}?limit=100&{}", lang(sf))
+            }
+            _ => bail!("unknown list {key}"),
+        };
+        let first = path.clone();
+        let (mut tracks, mut items) = (Vec::new(), Vec::new());
+        for _ in 0..4 {
+            let resp = self.get_json(&format!("{AMP_API_BASE}{path}"), dev_token).await?;
+            let page = if kind == "search" { &resp["results"][id] } else { &resp };
+            for item in page["data"].as_array().into_iter().flatten() {
+                if item["type"] == "songs" {
+                    tracks.extend(parse_apple_track(item));
+                } else {
+                    items.extend(parse_home_item(item));
+                }
+            }
+            match page["next"].as_str() {
+                Some(next) => path = next_page(&first, next),
+                None => break,
+            }
+        }
+        Ok((tracks, items))
     }
 
     /// Set or remove Apple's star on a catalog song
@@ -907,6 +1088,45 @@ fn parse_audio_traits(attrs: &Value) -> (bool, bool, bool, String) {
     (is_lossless, is_hi_res, is_atmos, badge)
 }
 
+/// `now` in the order of `wanted`. Items the user was not shown stay where they are.
+fn arranged(now: &[(String, String)], shown: &[String], wanted: &[String]) -> Vec<(String, String)> {
+    let kind_of = |id: &String| now.iter().find(|(i, _)| i == id).map(|(_, k)| k.clone());
+    let mut next = wanted.iter().filter_map(|id| Some((id.clone(), kind_of(id)?)));
+    let mut out = Vec::new();
+    for item in now {
+        if shown.contains(&item.0) {
+            out.extend(next.next());
+        } else {
+            out.push(item.clone());
+        }
+    }
+    out.extend(next);
+    out
+}
+
+fn parse_credits(song: &Value) -> Vec<Value> {
+    let groups = song["relationships"]["credits"]["data"].as_array().into_iter().flatten();
+    groups
+        .filter_map(|g| {
+            let people: Vec<Value> = g["relationships"]["credit-artists"]["data"]
+                .as_array()?
+                .iter()
+                .filter_map(|p| {
+                    let a = &p["attributes"];
+                    let roles: Vec<&str> = a["roleNames"].as_array()?.iter().filter_map(|r| r.as_str()).collect();
+                    Some(serde_json::json!({
+                        "name": a["name"].as_str()?,
+                        "roles": roles.join(", "),
+                        "artworkUrl": resolve_artwork_url(&a["artwork"], 120),
+                    }))
+                })
+                .collect();
+            let title = g["attributes"]["title"].as_str()?;
+            (!people.is_empty()).then(|| serde_json::json!({ "title": title, "people": people }))
+        })
+        .collect()
+}
+
 fn parse_apple_track(item: &Value) -> Option<Track> {
     let raw_id = item["id"].as_str()?.to_string();
     let attrs = &item["attributes"];
@@ -1071,6 +1291,85 @@ fn parse_apple_playlist(item: &Value) -> Option<Playlist> {
 mod tests {
     use super::*;
 
+    /// Answers every request with `answer` and returns what was asked: method, path and body
+    fn fake_apple(answer: &'static str) -> (AppleMusicClient, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let (mut stream, mut seen) = (stream.unwrap(), Vec::new());
+                let (mut buf, mut body_at, mut length) = ([0u8; 4096], 0usize, usize::MAX);
+                while seen.len() < body_at.saturating_add(length) {
+                    let n = stream.read(&mut buf).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    seen.extend(&buf[..n]);
+                    let text = String::from_utf8_lossy(&seen).to_lowercase();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        body_at = end + 4;
+                        let given = text.split("content-length: ").nth(1).and_then(|l| l.split('\r').next());
+                        length = given.and_then(|l| l.parse().ok()).unwrap_or(0);
+                    }
+                }
+                let text = String::from_utf8_lossy(&seen).into_owned();
+                let first = text.lines().next().unwrap().replace(" HTTP/1.1", "");
+                let _ = tx.send(format!("{first} {}", &text[body_at..]).trim().to_string());
+                let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", answer.len());
+                stream.write_all((head + answer).as_bytes()).unwrap();
+            }
+        });
+        (AppleMusicClient { base, ..AppleMusicClient::new() }, rx)
+    }
+
+    #[tokio::test]
+    async fn library_changes_are_asked_for_as_apples_own_player_does() {
+        let (apple, asked) = fake_apple(
+            r#"{"data":[{"id":"i.a","type":"library-songs"},{"id":"i.v","type":"library-music-videos"},{"id":"i.b","type":"library-songs"}]}"#,
+        );
+        let next = || asked.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        apple.delete_library_song("d", "u", "i.a").await.unwrap();
+        assert_eq!(next(), "DELETE /v1/me/library/songs/i.a");
+        apple.remove_from_playlist("d", "u", "p.1", "i.a").await.unwrap();
+        assert_eq!(next(), "DELETE /v1/me/library/playlists/p.1/tracks?ids%5Blibrary-songs%5D=i.a&mode=all");
+        apple.rename_playlist("d", "u", "p.1", "Yeni ad").await.unwrap();
+        assert_eq!(next(), r#"PATCH /v1/me/library/playlists/p.1 {"attributes":{"name":"Yeni ad"}}"#);
+        apple.move_playlist("d", "u", "p.1", "").await.unwrap();
+        let folder = r#"{"data":[{"id":"p.playlistsroot","type":"library-playlist-folders"}]}"#;
+        assert_eq!(next(), format!("PUT /v1/me/library/playlists/p.1/parent {folder}"));
+
+        let s = |list: &[&str]| list.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        apple.arrange_playlist("d", "u", "p.1", &s(&["i.a", "i.b"]), &s(&["i.b", "i.a"])).await.unwrap();
+        assert!(next().starts_with("GET /v1/me/library/playlists/p.1/tracks"));
+        let put = next();
+        assert!(put.starts_with("PUT /v1/me/library/playlists/p.1/tracks"));
+        let order: Vec<_> = put.match_indices("\"i.").map(|(at, _)| &put[at + 1..at + 4]).collect();
+        assert_eq!(order, ["i.b", "i.v", "i.a"], "the video stays where it was");
+    }
+
+    #[test]
+    fn a_new_order_keeps_what_the_user_did_not_see() {
+        let s = |list: &[&str]| list.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let now: Vec<_> = ["a", "video", "b", "a", "new"].iter().map(|i| (i.to_string(), "t".to_string())).collect();
+        let ids = |v: Vec<(String, String)>| v.into_iter().map(|(i, _)| i).collect::<Vec<_>>();
+        // b to the top, one of the two "a" removed
+        assert_eq!(ids(arranged(&now, &s(&["a", "b", "a"]), &s(&["b", "a"]))), s(&["b", "video", "a", "new"]));
+        assert_eq!(ids(arranged(&now, &s(&["a", "b", "a"]), &s(&["a", "b", "a"]))), ids(now.clone()));
+    }
+
+    #[test]
+    fn credits_are_grouped_as_apple_groups_them() {
+        let song = serde_json::json!({ "relationships": { "credits": { "data": [
+            { "attributes": { "title": "Writers" }, "relationships": { "credit-artists": { "data": [
+                { "attributes": { "name": "A", "roleNames": ["Lyrics", "Music"] } }] } } },
+            { "attributes": { "title": "Empty" }, "relationships": { "credit-artists": { "data": [] } } }] } } });
+        let credits = parse_credits(&song);
+        assert_eq!(credits.len(), 1);
+        assert_eq!(credits[0]["people"][0]["roles"], "Lyrics, Music");
+    }
+
     #[test]
     fn library_songs_take_color_and_quality_from_the_catalog() {
         let song = serde_json::json!({
@@ -1123,11 +1422,11 @@ mod tests {
         assert!(!pl_tracks.is_empty(), "playlist tracks empty");
 
         // Verify catalog search without user token
-        let (s_tracks, s_albums, _s_pls, artists) =
-            client.search_catalog(&dev, "", "tr", "Tarkan").await.expect("search catalog");
-        assert!(!s_tracks.is_empty(), "search tracks empty");
-        assert!(!s_albums.is_empty(), "search albums empty");
-        assert!(artists.iter().any(|a| a.name == "Tarkan"), "artist missing");
+        let found = client.search_catalog(&dev, "", "tr", "Tarkan").await.expect("search catalog");
+        assert!(!found.top.is_empty(), "top results empty");
+        assert!(!found.tracks.is_empty(), "search tracks empty");
+        assert!(!found.albums.is_empty(), "search albums empty");
+        assert!(found.artists.iter().any(|a| a.name == "Tarkan"), "artist missing");
 
         // Verify 30s AAC preview download from Apple CDN
         let preview_url = charts

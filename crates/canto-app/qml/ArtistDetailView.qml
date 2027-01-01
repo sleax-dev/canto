@@ -16,6 +16,7 @@ SmoothFlickable {
     property var shelves: []
     property real bottomRightRadius: 0
     signal openItem(var item)
+    signal seeAll(string key, string title)
     signal playItem(var item)
     signal openItemMenu(var item, real gx, real gy)
     onVisibleChanged: if (visible) paper.enter()
@@ -100,7 +101,7 @@ SmoothFlickable {
             visible: artistView.topSongs.length > 0
             Layout.fillWidth: true
             spacing: 10
-            SectionTitle { text: qsTr("Top Songs") }
+            SectionTitle { text: qsTr("Top Songs"); link: true; onClicked: artistView.seeAll("artists/" + artistView.artist.id + "/top-songs", qsTr("Top Songs by %1").arg(artistView.artist.name)) }
             GridLayout {
                 Layout.fillWidth: true
                 id: songGrid
@@ -135,6 +136,8 @@ SmoothFlickable {
             model: artistView.shelves
             ShelfRow {
                 title: modelData.title; items: modelData.items; tile: artistView.tile
+                link: items.length >= 8
+                onTitleClicked: artistView.seeAll("artists/" + artistView.artist.id + "/" + modelData.id, title)
                 onOpened: function(x) { artistView.openItem(x) }
                 onPlayed: function(x) { artistView.playItem(x) }
                 onMenuRequested: function(x, gx, gy) { artistView.openItemMenu(x, gx, gy) }

@@ -121,6 +121,8 @@ impl qobject::CantoBackend {
             serde_json::to_string(&rust.settings).unwrap_or_else(|_| "{}".into())
         };
         self.as_mut().set_settings_json(QString::from(&out_str));
+        let folder = offline_folder(&self.rust().settings);
+        self.as_mut().set_offline_folder(QString::from(&*folder.to_string_lossy()));
         if other_language {
             self.change_language();
         }

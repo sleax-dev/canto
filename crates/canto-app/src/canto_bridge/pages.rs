@@ -174,8 +174,8 @@ impl qobject::CantoBackend {
             runtime().spawn(async move {
                 let client = AppleMusicClient::new();
                 match client.search_catalog(&dev_tok, &user_tok, &sf, &q).await {
-                    Ok((tracks, albums, playlists, artists)) => {
-                        let _ = tx.send(BgEvent::AppleSearchReady { query: q, tracks, albums, playlists, artists });
+                    Ok(found) => {
+                        let _ = tx.send(BgEvent::AppleSearchReady(q, found));
                     }
                     Err(e) => {
                         tracing::warn!("catalog search: {e}");
@@ -184,6 +184,39 @@ impl qobject::CantoBackend {
                 }
             });
         }
+    }
+
+    pub fn load_credits(mut self: Pin<&mut Self>, song_id: &QString) {
+        let id = song_id.to_string();
+        let Some((dt, _, sf)) = self.catalog_access() else { return };
+        if !plain_id(&id) {
+            return;
+        }
+        let waiting = serde_json::json!({ "id": id, "loading": true }).to_string();
+        self.as_mut().set_credits_json(QString::from(&waiting));
+        let tx = self.rust().bg_tx.clone();
+        runtime().spawn(async move {
+            let credits = AppleMusicClient::new().fetch_credits(&dt, &sf, &id).await.unwrap_or_else(|e| {
+                tracing::warn!("credits of {id}: {e}");
+                Vec::new()
+            });
+            let _ = tx.send(BgEvent::Credits(id, credits));
+        });
+    }
+
+    /// The whole list behind a row; `key` as in `AppleMusicClient::fetch_all`
+    pub fn load_all(mut self: Pin<&mut Self>, key: &QString) {
+        let key = key.to_string();
+        let Some((dt, _, sf)) = self.catalog_access() else { return };
+        let shown = self.cached_page(&format!("all:{key}"));
+        let shown = shown.unwrap_or_else(|| serde_json::json!({ "key": key, "loading": true }).to_string());
+        self.as_mut().set_see_all_json(QString::from(&shown));
+        let tx = self.rust().bg_tx.clone();
+        runtime().spawn(async move {
+            let found = AppleMusicClient::new().fetch_all(&dt, &sf, &key).await;
+            let found = found.inspect_err(|e| tracing::warn!("list {key}: {e}")).ok();
+            let _ = tx.send(BgEvent::SeeAll { key, found });
+        });
     }
 
     pub(super) fn store_web_page(mut self: Pin<&mut Self>, path: String, value: serde_json::Value) {

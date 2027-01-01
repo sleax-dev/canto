@@ -72,7 +72,6 @@ SmoothFlickable {
                 font.family: Theme.fontDisplay; font.pixelSize: 32; font.weight: Font.Bold; font.letterSpacing: -0.6
                 color: Theme.textPrimary
             }
-            PillButton { visible: !homeView.appleSignedIn; text: qsTr("Sign in with Apple"); onClicked: homeView.openAppleSignIn() }
         }
 
         PageSkeleton { visible: !homeView.topPicks.length; Layout.fillWidth: true; kind: "home"; tile: homeView.tile; big: homeView.pickWidth }

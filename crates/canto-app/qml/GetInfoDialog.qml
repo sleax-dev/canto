@@ -5,7 +5,10 @@ Item {
     id: infoOverlay
     property bool open: false
     property var track: ({})
-    property int activeTab: 0 // 0=Ayrıntılar, 1=Dosya & Ses
+    property int activeTab: 0 // 0 = details, 1 = file and audio, 2 = credits
+    property var credits: ({})
+    signal creditsRequested(string songId)
+    readonly property bool fromApple: track.source !== "local" && !!track.appleId
 
     property string draftTitle: ""
     property string draftArtist: ""
@@ -26,7 +29,8 @@ Item {
             draftAlbum = track.album || ""
             draftGenre = track.genre || ""
             draftYear = track.year ? String(track.year) : ""
-            activeTab = 0
+            activeTab = fromApple ? 2 : 0
+            if (fromApple) creditsRequested(track.appleId)
         }
     }
 
@@ -135,21 +139,21 @@ Item {
                     anchors.margins: 2
                     spacing: 2
                     Repeater {
-                        model: [qsTr("Details"), qsTr("File and Audio")]
+                        model: infoOverlay.fromApple ? [[2, qsTr("Credits")], [0, qsTr("Details")], [1, qsTr("File and Audio")]] : [[0, qsTr("Details")], [1, qsTr("File and Audio")]]
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             radius: 6
-                            color: infoOverlay.activeTab === index ? Theme.bgSurface2 : "transparent"
+                            color: infoOverlay.activeTab === modelData[0] ? Theme.bgSurface2 : "transparent"
                             Text {
                                 anchors.centerIn: parent
-                                text: modelData
+                                text: modelData[1]
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
-                                font.weight: infoOverlay.activeTab === index ? Font.DemiBold : Font.Medium
-                                color: infoOverlay.activeTab === index ? Theme.textPrimary : Theme.textSecondary
+                                font.weight: infoOverlay.activeTab === modelData[0] ? Font.DemiBold : Font.Medium
+                                color: infoOverlay.activeTab === modelData[0] ? Theme.textPrimary : Theme.textSecondary
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: infoOverlay.activeTab = index }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: infoOverlay.activeTab = modelData[0] }
                         }
                     }
                 }
@@ -222,6 +226,56 @@ Item {
                 Item { Layout.columnSpan: 2; Layout.fillHeight: true }
             }
 
+            // Who sang, wrote and produced it
+            SmoothFlickable {
+                id: people
+                visible: infoOverlay.activeTab === 2
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentHeight: groups.implicitHeight
+                readonly property bool mine: infoOverlay.credits.id === infoOverlay.track.appleId
+                readonly property var list: mine ? infoOverlay.credits.groups || [] : []
+                Column {
+                    id: groups
+                    width: people.width - 10
+                    spacing: 16
+                    Text {
+                        visible: !people.list.length
+                        text: !people.mine || infoOverlay.credits.loading ? qsTr("Loading…") : qsTr("Apple has no credits for this song.")
+                        font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textSecondary
+                    }
+                    Repeater {
+                        model: people.list
+                        Column {
+                            width: groups.width
+                            spacing: 8
+                            Text { text: modelData.title; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.textTertiary }
+                            Grid {
+                                id: cells
+                                width: parent.width
+                                columns: 2
+                                columnSpacing: 12; rowSpacing: 10
+                                Repeater {
+                                    model: modelData.people
+                                    Row {
+                                        width: (cells.width - 12) / 2
+                                        spacing: 10
+                                        Avatar { width: 34; source: modelData.artworkUrl || ""; name: modelData.name }
+                                        Column {
+                                            width: parent.width - 44
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            Text { width: parent.width; text: modelData.name; font.family: Theme.fontFamily; font.pixelSize: 13; color: Theme.textPrimary; elide: Text.ElideRight }
+                                            Text { width: parent.width; text: modelData.roles; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textSecondary; elide: Text.ElideRight }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Tab 1: File & Audio Spec Sheet
             ColumnLayout {
                 visible: infoOverlay.activeTab === 1
@@ -283,7 +337,7 @@ Item {
                 }
 
                 Rectangle {
-                    visible: !!(infoOverlay.track.id)
+                    visible: !!(infoOverlay.track.id) && infoOverlay.activeTab === 0
                     height: 34; width: 112; radius: 9
                     color: Theme.alpha(Theme.solidButton, saveInfA.containsMouse ? 0.86 : 1)
                     Text { anchors.centerIn: parent; text: qsTr("Save"); font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.solidButtonText }

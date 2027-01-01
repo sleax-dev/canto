@@ -9,6 +9,7 @@ impl qobject::CantoBackend {
             self.as_mut().rust_mut().checked_leftovers = true;
             if self.rust().apple_session.music_user_token.is_empty() {
                 self.clear_apple_library();
+                self.as_mut().forget_apple_playback();
             }
         }
         // Half a minute after the start, then once a day
@@ -84,6 +85,18 @@ impl qobject::CantoBackend {
 
     /// Results of background work, on the interface thread
     pub(super) fn handle(mut self: Pin<&mut Self>, event: BgEvent) {
+        // Read for an account that has signed out since
+        let personal = matches!(
+            event,
+            BgEvent::Profile(..)
+                | BgEvent::RecommendationsReady(_)
+                | BgEvent::RecentPlayedReady(_)
+                | BgEvent::AppleSynced { .. }
+                | BgEvent::PlaylistCreated(_)
+        );
+        if personal && !*self.as_ref().apple_signed_in() {
+            return;
+        }
         match event {
             BgEvent::ScannedLocal(found, msg) => {
                 {
@@ -410,7 +423,52 @@ impl qobject::CantoBackend {
                 self.as_mut().set_recommendations_json(QString::from(&recs_s));
                 self.as_mut().set_apple_storefront(QString::from(&storefront));
             }
-            BgEvent::AppleSearchReady { query, tracks, albums, playlists, artists } => {
+            BgEvent::PlaylistChanged { id, name, order } => self.as_mut().apply_playlist(&id, name, &order),
+            BgEvent::SongsDeleted(ids, failed) => {
+                self.as_mut().forget_songs(&ids);
+                self.as_mut().set_status_message(QString::from(&if failed > 0 {
+                    "Apple Music did not delete everything, try again".to_string()
+                } else {
+                    say("%1 songs deleted from your library", &[&ids.len().to_string()])
+                }));
+            }
+            BgEvent::Folders { account, folders } => {
+                if account == self.rust().apple_session.music_user_token {
+                    let json = serde_json::to_string(&folders).unwrap_or_else(|_| "[]".into());
+                    if let Some(db) = self.rust().db.as_ref() {
+                        let _ = db.set_kv("playlist_folders", &json);
+                    }
+                    self.as_mut().set_folders_json(QString::from(&json));
+                }
+            }
+            BgEvent::FoldersChanged(text) => {
+                self.as_mut().set_status_message(QString::from(text));
+                let Access { dt, ut, tx, .. } = self.access();
+                runtime().spawn(async move { load_folders(&AppleMusicClient::new(), &dt, &ut, &tx).await });
+            }
+            BgEvent::Credits(id, groups) => {
+                let json = serde_json::json!({ "id": id, "loading": false, "groups": groups }).to_string();
+                self.as_mut().set_credits_json(QString::from(&json));
+            }
+            BgEvent::SeeAll { key, found } => {
+                if serde_json::from_str::<serde_json::Value>(&self.see_all_json().to_string())
+                    .is_ok_and(|v| v["key"] != key.as_str())
+                {
+                    return; // another list is open by now
+                }
+                let json = match found {
+                    Some((tracks, items)) => {
+                        self.as_mut().cache_catalog_tracks(&tracks);
+                        let all = serde_json::json!({ "key": key, "tracks": tracks, "items": items }).to_string();
+                        self.cache_page(&format!("all:{key}"), &all);
+                        all
+                    }
+                    None if self.cached_page(&format!("all:{key}")).is_some() => return,
+                    None => serde_json::json!({ "key": key, "failed": true }).to_string(),
+                };
+                self.as_mut().set_see_all_json(QString::from(&json));
+            }
+            BgEvent::AppleSearchReady(query, SearchResults { top, tracks, albums, playlists, artists }) => {
                 self.as_mut().cache_catalog_tracks(&tracks);
                 if self.rust().search_query != query {
                     return;
@@ -435,6 +493,7 @@ impl qobject::CantoBackend {
                     }
                     serde_json::to_string(&serde_json::json!({
                         "query": query,
+                        "top": top,
                         "tracks": local_matches,
                         "albums": albums,
                         "playlists": playlists,

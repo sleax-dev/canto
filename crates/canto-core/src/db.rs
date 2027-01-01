@@ -318,6 +318,11 @@ impl LibraryDb {
         Ok(())
     }
 
+    pub fn delete_tracks(&self, ids: &[String]) -> Result<()> {
+        ids.iter().try_for_each(|id| self.conn.execute("DELETE FROM tracks WHERE id = ?1", params![id]).map(|_| ()))?;
+        Ok(())
+    }
+
     /// Replace the stored Apple playlists, so ones deleted at Apple disappear here too
     pub fn replace_apple_playlists(&self, playlists: &[Playlist]) -> Result<()> {
         self.conn.execute("DELETE FROM playlists WHERE source = 'apple_music'", [])?;

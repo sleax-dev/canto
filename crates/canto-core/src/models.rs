@@ -429,8 +429,28 @@ pub struct AppSettings {
     pub lastfm_api_key: String,
     pub lastfm_api_secret: String,
     pub lastfm_session_key: String,
+    /// Name of the highlight color, see `Theme.qml`
+    pub accent: String,
+    /// Songs fade out and in instead of ending abruptly
+    pub smooth_transitions: bool,
+    /// Where added music files are copied to; empty means "Canto" in the music folder
+    pub offline_folder: String,
+    /// Only the keys the user changed: action to key sequence
+    pub shortcuts: std::collections::BTreeMap<String, String>,
     /// The welcome dialog was answered once
     pub onboarded: bool,
+}
+
+/// A folder of playlists, kept at Apple
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistFolder {
+    pub id: String,
+    pub name: String,
+    /// Empty at the top level
+    pub parent: String,
+    /// Ids of the playlists directly inside
+    pub lists: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -453,6 +473,10 @@ impl Default for AppSettings {
             lastfm_api_key: String::new(),
             lastfm_api_secret: String::new(),
             lastfm_session_key: String::new(),
+            accent: "blue".into(),
+            smooth_transitions: false,
+            offline_folder: String::new(),
+            shortcuts: Default::default(),
             onboarded: false,
         }
     }

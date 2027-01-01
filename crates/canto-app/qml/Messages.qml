@@ -13,6 +13,21 @@ QtObject {
     }
 
     readonly property var known: [
+        QT_TRANSLATE_NOOP("Backend", "%1 songs deleted from your library"),
+        QT_TRANSLATE_NOOP("Backend", "Apple Music did not delete everything, try again"),
+        QT_TRANSLATE_NOOP("Backend", "The playlist could not be changed in Apple Music, try again"),
+        QT_TRANSLATE_NOOP("Backend", "The song could not be removed, try again"),
+        QT_TRANSLATE_NOOP("Backend", "Playlist saved"),
+        QT_TRANSLATE_NOOP("Backend", "Could not be deleted, try again"),
+        QT_TRANSLATE_NOOP("Backend", "The folder could not be created, try again"),
+        QT_TRANSLATE_NOOP("Backend", "Folder created"),
+        QT_TRANSLATE_NOOP("Backend", "The playlist could not be moved, try again"),
+        QT_TRANSLATE_NOOP("Backend", "Playlist moved"),
+        QT_TRANSLATE_NOOP("Backend", "The folder could not be deleted, try again"),
+        QT_TRANSLATE_NOOP("Backend", "Folder deleted"),
+        QT_TRANSLATE_NOOP("Backend", "Adding music…"),
+        QT_TRANSLATE_NOOP("Backend", "No new music files found there"),
+        QT_TRANSLATE_NOOP("Backend", "The files could not be copied. Is there enough space?"),
         QT_TRANSLATE_NOOP("Backend", "%1 local songs scanned"),
         QT_TRANSLATE_NOOP("Backend", "%1 songs added"),
         QT_TRANSLATE_NOOP("Backend", "Added to favorites"),

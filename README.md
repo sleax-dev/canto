@@ -62,8 +62,9 @@ The AppImage updates itself. Turn that off, or check by hand, in **Settings > Ab
 </tr>
 </table>
 
-- **Your library, in sync.** Songs, playlists and favorites come from your account, and what you change in Canto is saved there.
-- **Local music.** FLAC, ALAC, WAV, AIFF, MP3, AAC, Ogg and Opus, with a 10 band equalizer and tag editing.
+- **Your library, in sync.** Songs, playlists and favorites come from your account, and what you change in Canto is saved there: names, order, folders, songs you add or delete.
+- **Local music.** FLAC, ALAC, WAV, AIFF, MP3, AAC, Ogg and Opus, with tag editing. Drop files on the window to keep them in your offline folder.
+- **Your way.** 10 band equalizer, sleep timer, smooth transitions, your own shortcuts and highlight color, the player at the top or the bottom.
 - **Keeps playing.** Close the window and the music goes on from the system tray. Canto remembers the song, the second and the queue.
 - **Part of your desktop.** Media keys and MPRIS, window blur on KDE Plasma, start at login, mini player.
 - **Connected.** Discord status with “Listen Along”, ListenBrainz and Last.fm.

@@ -7,6 +7,8 @@ ColumnLayout {
     property string title: ""
     property var items: []
     property real tile: 180
+    property bool link: false
+    signal titleClicked()
     signal opened(var item)
     signal played(var item)
     signal menuRequested(var item, real gx, real gy)
@@ -14,7 +16,7 @@ ColumnLayout {
     visible: items.length > 0
     Layout.fillWidth: true
     spacing: 12
-    SectionTitle { text: shelf.title }
+    SectionTitle { text: shelf.title; link: shelf.link; onClicked: shelf.titleClicked() }
     HorizontalShelf {
         Layout.fillWidth: true
         Layout.rightMargin: -36
