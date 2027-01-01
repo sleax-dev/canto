@@ -22,6 +22,8 @@ Window {
     property real durationMs: 0
     property bool shuffleEnabled: false
     property int repeatMode: 0
+    property bool record: false // as in the full player
+    property bool reducedMotion: false
     readonly property color base: currentTrack.palette && currentTrack.palette.length ? Qt.darker(currentTrack.palette[0], 1.5) : "#2A2A2E"
 
     signal togglePlayPause()
@@ -43,10 +45,20 @@ Window {
         Image { id: cover; anchors.fill: parent; source: miniWin.currentTrack.artworkUrl || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
         SfIcon { anchors.centerIn: parent; visible: cover.status !== Image.Ready; width: 64; height: 64; name: "music"; color: Qt.rgba(1, 1, 1, 0.3) }
 
+        MultiEffect { anchors.fill: parent; visible: miniWin.record && cover.status === Image.Ready; source: cover; autoPaddingEnabled: false; blurEnabled: true; blur: 1.0; blurMax: 64; brightness: -0.12 }
+        Vinyl {
+            visible: miniWin.record
+            width: Math.round(miniWin.height * 0.50)
+            x: (miniWin.width - width) / 2 - width * 0.03; y: 16
+            cover: miniWin.currentTrack.artworkUrl || ""
+            playing: miniWin.isPlaying && miniWin.visible
+            still: miniWin.reducedMotion
+            progress: miniWin.durationMs > 0 ? miniWin.positionMs / miniWin.durationMs : 0
+        }
         // The lower part of the cover, blurred, fading in from the top
         MultiEffect {
             anchors.fill: parent
-            visible: cover.status === Image.Ready
+            visible: cover.status === Image.Ready && !miniWin.record
             source: cover
             autoPaddingEnabled: false
             blurEnabled: true; blur: 1.0; blurMax: 48

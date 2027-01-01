@@ -4,7 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 
-/// Verified public Apple Music Discord Application Client ID (overridable via CANTO_DISCORD_CLIENT_ID)
+/// The Discord application presence is sent through; `name` below is what people see.
+/// CANTO_DISCORD_CLIENT_ID replaces it, for example with an application registered as "Canto".
 const DEFAULT_CLIENT_ID: &str = "773825528921849856";
 
 #[derive(Debug, Clone)]
@@ -205,9 +206,10 @@ impl IpcConn {
         }
 
         let nonce = format!("canto-{now_s}");
-        let state_text = if p.artist.trim().is_empty() { "Apple Music".to_string() } else { p.artist.clone() };
+        let state_text = if p.artist.trim().is_empty() { "Canto".to_string() } else { p.artist.clone() };
         let mut activity = json!({
-            "type": 2, // Listening to Apple Music
+            "name": "Canto",
+            "type": 2, // "Listening to Canto"
             "status_display_type": if p.show_artist { 1 } else { 2 },
             "details": truncate_str(&p.title, 120),
             "state": truncate_str(&state_text, 120),
@@ -226,7 +228,11 @@ impl IpcConn {
             "nonce": nonce,
         });
         self.write_frame(1, &frame.to_string())?;
-        let _ = self.read_frame();
+        // Older Discord versions ignore the name and show the application's own
+        if let Ok((_, answer)) = self.read_frame() {
+            let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
+            tracing::debug!("Discord shows: {}", answer["data"]["name"]);
+        }
         Ok(())
     }
 

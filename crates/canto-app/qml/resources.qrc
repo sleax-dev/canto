@@ -4,6 +4,7 @@
         <file alias="ambient_mesh.frag.qsb">shaders/ambient_mesh.frag.qsb</file>
         <file alias="soft_shadow.frag.qsb">shaders/soft_shadow.frag.qsb</file>
         <file alias="word_fill.frag.qsb">shaders/word_fill.frag.qsb</file>
+        <file alias="melt.frag.qsb">shaders/melt.frag.qsb</file>
         <file alias="rounded_image.frag.qsb">shaders/rounded_image.frag.qsb</file>
     </qresource>
     <qresource prefix="/canto/fonts">

@@ -5,7 +5,17 @@ import QtQuick.Layouts
 Item {
     id: songsView
     property string heading: ""
-    property var tracks: []
+    property var all: []
+    property string order: "" // column, and "-" before it for the other way round
+    readonly property var tracks: {
+        var words = find.text.trim().toLocaleLowerCase().split(/\s+/), list = all
+        if (words[0]) list = list.filter(function(t) { var text = (t.title + " " + t.artist + " " + t.album).toLocaleLowerCase(); return words.every(function(w) { return text.indexOf(w) >= 0 }) })
+        if (!order) return list
+        var down = order[0] === "-" ? -1 : 1, key = order.replace("-", "")
+        return list.slice().sort(key === "durationMs" ? function(a, b) { return down * (a.durationMs - b.durationMs) } : function(a, b) { return down * String(a[key]).localeCompare(String(b[key])) })
+    }
+    function sortBy(key) { order = order === key ? "-" + key : order === "-" + key ? "" : key }
+    onHeadingChanged: { find.text = ""; order = "" }
     property string currentTrackId: ""
     property bool isPlaying: false
     signal playTrack(int index)
@@ -29,24 +39,25 @@ Item {
             width: parent.width; height: 40
             Text { id: title; text: songsView.heading; font.family: Theme.fontDisplay; font.pixelSize: 32; font.weight: Font.Bold; font.letterSpacing: -0.6; color: Theme.textPrimary }
             Row {
-                visible: songsView.tracks.length > 0
+                visible: songsView.all.length > 0
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: 8
-                PillButton { text: qsTr("Play"); icon: "play"; onClicked: songsView.playTrack(0) }
+                FilterField { id: find; anchors.verticalCenter: parent.verticalCenter }
+                PillButton { enabled: songsView.tracks.length > 0; text: qsTr("Play"); icon: "play"; onClicked: songsView.playTrack(0) }
             }
         }
         Row {
             visible: songsView.tracks.length > 0
             leftPadding: 8
-            Head { width: songsView.titleW; text: qsTr("Song") }
-            Head { width: songsView.artistW; text: qsTr("Artist") }
-            Head { width: songsView.albumW; text: qsTr("Album"); visible: songsView.showAlbum }
-            Head { width: songsView.timeW - 38; text: qsTr("Time"); horizontalAlignment: Text.AlignRight }
+            Head { width: songsView.titleW; key: "title"; text: qsTr("Song") }
+            Head { width: songsView.artistW; key: "artist"; text: qsTr("Artist") }
+            Head { width: songsView.albumW; key: "album"; text: qsTr("Album"); visible: songsView.showAlbum }
+            Head { width: songsView.timeW - 38; key: "durationMs"; text: qsTr("Time"); horizontalAlignment: Text.AlignRight }
         }
     }
 
     Column {
-        visible: !songsView.tracks.length
+        visible: !songsView.all.length
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 72)
         spacing: 10
@@ -104,20 +115,24 @@ Item {
                 Item { width: 8; height: 1 }
                 IconButton { id: more; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; icon: "more"; label: qsTr("More"); iconSize: 15; iconColor: Theme.textSecondary; onClicked: function(gx, gy) { songsView.openTrackMenu(row.entry, gx, gy) } }
             }
-            MouseArea {
+            SongArea {
                 id: area
                 anchors.fill: parent; z: -1
-                hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: Qt.PointingHandCursor
-                onClicked: function(m) {
-                    if (m.button === Qt.RightButton) { var p = mapToItem(null, m.x, m.y); songsView.openTrackMenu(row.entry, p.x, p.y) }
-                    else songsView.playTrack(index)
-                }
+                song: row.entry
+                onPicked: songsView.playTrack(index)
+                onMenuRequested: function(gx, gy) { songsView.openTrackMenu(row.entry, gx, gy) }
             }
         }
     }
 
-    component Head: Text { font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.textSecondary; elide: Text.ElideRight }
+    component Head: Text {
+        property string key: ""
+        readonly property int way: songsView.order === key ? 1 : songsView.order === "-" + key ? -1 : 0
+        font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold
+        color: way || headArea.containsMouse ? Theme.textPrimary : Theme.textSecondary
+        elide: Text.ElideRight
+        SfIcon { visible: parent.way !== 0; x: parent.horizontalAlignment === Text.AlignRight ? parent.width - parent.implicitWidth - 14 : parent.implicitWidth + 5; anchors.verticalCenter: parent.verticalCenter; width: 9; height: 9; name: "chevron-down"; strokeWidth: 3; rotation: parent.way > 0 ? 180 : 0; color: Theme.textPrimary }
+        MouseArea { id: headArea; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: songsView.sortBy(parent.key) }
+    }
     component Cell: Text { verticalAlignment: Text.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textSecondary; elide: Text.ElideRight }
 }

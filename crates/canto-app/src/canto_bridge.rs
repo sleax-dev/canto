@@ -65,6 +65,9 @@ pub mod qobject {
         #[qproperty(QString, credits_json, cxx_name = "creditsJson")]
         #[qproperty(QString, see_all_json, cxx_name = "seeAllJson")]
         #[qproperty(QString, offline_folder, cxx_name = "offlineFolder")]
+        /// Album or playlist the queue came from
+        #[qproperty(QString, queue_title, cxx_name = "queueTitle")]
+        #[qproperty(QString, listening_json, cxx_name = "listeningJson")]
         /// The sleep timer's "at the end of this song"
         #[qproperty(bool, stop_after_song, cxx_name = "stopAfterSong")]
         #[namespace = "canto"]
@@ -325,6 +328,19 @@ pub mod qobject {
         #[cxx_name = "loadCredits"]
         fn load_credits(self: Pin<&mut Self>, song_id: &QString);
 
+        /// Where a cover picture goes when the user saves it
+        #[qinvokable]
+        #[cxx_name = "saveCover"]
+        fn save_cover(self: Pin<&mut Self>, url: &QString, file: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "loadListening"]
+        fn load_listening(self: Pin<&mut Self>, period: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "forgetListening"]
+        fn forget_listening(self: Pin<&mut Self>);
+
         #[qinvokable]
         #[cxx_name = "loadAll"]
         fn load_all(self: Pin<&mut Self>, key: &QString);
@@ -446,6 +462,8 @@ enum BgEvent {
     CatalogPlayReady {
         tracks: Vec<Track>,
         shuffle: bool,
+        /// Name of the playlist; empty for an album
+        from: String,
     },
     AlbumDetailReady {
         album: Album,
@@ -455,7 +473,7 @@ enum BgEvent {
         playlist: Playlist,
         tracks: Vec<Track>,
     },
-    ArtistDetailReady(ArtistDetail),
+    ArtistDetailReady(Box<ArtistDetail>),
     PreviewBytesReady {
         track_id: String,
         bytes: Vec<u8>,
@@ -575,7 +593,7 @@ async fn load_detail(kind: DetailKind, id: &str, dt: &str, ut: &str, sf: &str, t
         DetailKind::Artist => {
             load_shelves("artists", dt, sf, id, tx);
             (
-                client.fetch_artist_detail(dt, ut, sf, id).await.map(BgEvent::ArtistDetailReady),
+                client.fetch_artist_detail(dt, ut, sf, id).await.map(|a| BgEvent::ArtistDetailReady(Box::new(a))),
                 "The artist could not be loaded",
             )
         }
@@ -716,6 +734,7 @@ fn radio_placeholder() -> Track {
         is_explicit: false,
         is_favorite: false,
         palette: canto_core::default_palette_for_seed("radyo"),
+        queued: String::new(),
     }
 }
 
@@ -765,6 +784,12 @@ pub struct CantoBackendRust {
     credits_json: QString,
     see_all_json: QString,
     offline_folder: QString,
+    queue_title: QString,
+    listening_json: QString,
+    /// The row of the listening history that the playing song extends
+    current_play: Option<i64>,
+    /// When the playing song began, so skipping ahead does not count as listening
+    song_began: u64,
     stop_after_song: bool,
     /// Name and photo at Apple
     apple_profile: (String, String),
@@ -1010,6 +1035,10 @@ impl Default for CantoBackendRust {
             credits_json: QString::from("{}"),
             see_all_json: QString::from("{}"),
             offline_folder: QString::from(&*offline_folder(&settings).to_string_lossy()),
+            queue_title: QString::from(&kept("queue_title").unwrap_or_default()),
+            listening_json: QString::from("{}"),
+            current_play: None,
+            song_began: 0,
             stop_after_song: false,
             apple_profile: Default::default(),
             join_start: None,
@@ -1051,6 +1080,11 @@ impl Default for CantoBackendRust {
             media_rx,
         }
     }
+}
+
+/// The queue after the playing song: first what the user added, then the album or list, then Autoplay
+fn user_part(upcoming: &[Track]) -> usize {
+    upcoming.iter().take_while(|t| t.queued == "user").count()
 }
 
 fn move_item<T>(items: &mut [T], from: i32, to: i32) {

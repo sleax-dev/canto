@@ -42,6 +42,9 @@ pub struct Track {
     pub is_favorite: bool,
     /// Dominant accent colors extracted or assigned for ambient mesh gradient
     pub palette: [String; 4],
+    /// Why it is in the queue: "user" (added by hand), "auto" (Autoplay), or empty (what is being played)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub queued: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,6 +116,11 @@ pub struct ArtistDetail {
     pub palette: [String; 4],
     pub top_songs: Vec<Track>,
     pub albums: Vec<Album>,
+    /// The newest release and its date (yyyy-mm-dd)
+    #[serde(default)]
+    pub latest: Option<Album>,
+    #[serde(default)]
+    pub latest_date: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -431,6 +439,13 @@ pub struct AppSettings {
     pub lastfm_session_key: String,
     /// Name of the highlight color, see `Theme.qml`
     pub accent: String,
+    /// What colors the window: "page" (the open page), "song" (also the playing song) or "off"
+    pub window_color: String,
+    /// The cover in the full player: "cover", "immersive" or "vinyl"
+    pub player_style: String,
+    pub sidebar_compact: bool,
+    /// Newest first
+    pub recent_searches: Vec<String>,
     /// Songs fade out and in instead of ending abruptly
     pub smooth_transitions: bool,
     /// Where added music files are copied to; empty means "Canto" in the music folder
@@ -474,6 +489,10 @@ impl Default for AppSettings {
             lastfm_api_secret: String::new(),
             lastfm_session_key: String::new(),
             accent: "blue".into(),
+            window_color: "page".into(),
+            player_style: "cover".into(),
+            sidebar_compact: false,
+            recent_searches: Vec::new(),
             smooth_transitions: false,
             offline_folder: String::new(),
             shortcuts: Default::default(),
@@ -538,6 +557,7 @@ mod tests {
             is_explicit: false,
             is_favorite: fav,
             palette: default_palette_for_seed(id),
+            queued: String::new(),
         }
     }
 

@@ -23,8 +23,13 @@ impl qobject::CantoBackend {
         if !*self.as_ref().is_playing() || self.rust().radio_active || now < self.rust().saved_at_ms + 4000 {
             return;
         }
+        let since = now - self.rust().saved_at_ms;
         self.as_mut().rust_mut().saved_at_ms = now;
         self.save_position();
+        let rust = self.rust();
+        if let (Some(db), Some(play), true) = (rust.db.as_ref(), rust.current_play, since < 8000) {
+            let _ = db.add_listened(play, since as i64);
+        }
     }
 
     pub(super) fn save_position(&self) {
@@ -40,6 +45,7 @@ impl qobject::CantoBackend {
             if let (Some(db), false) = (r.db.as_ref(), r.radio_active) {
                 let rest: Vec<&Track> = r.queue.iter().skip(r.queue_index).take(200).collect();
                 let _ = db.set_kv("last_queue", &serde_json::to_string(&rest).unwrap_or_else(|_| "[]".into()));
+                let _ = db.set_kv("queue_title", &self.queue_title().to_string());
             }
         }
         let (q_json, h_json) = {
@@ -106,6 +112,7 @@ impl qobject::CantoBackend {
         if let Some(p) = prev {
             let mut rust = self.as_mut().rust_mut();
             if p.id != track.id {
+                let p = Track { queued: String::new(), ..p };
                 rust.history.insert(0, p);
                 rust.history.truncate(50);
             }
@@ -137,6 +144,8 @@ impl qobject::CantoBackend {
             let dur = track.duration_ms;
             let mut rust = self.as_mut().rust_mut();
             rust.scrobbled_current = false;
+            rust.current_play = None;
+            rust.song_began = unix_ms();
             rust.media_bridge.update_metadata(&title, &artist, &album, &cover, dur);
             rust.media_bridge.update_playback(true);
             let shown = presence(&track, &rust.settings, &rust.apple_session.storefront, 0, dur);
@@ -281,7 +290,18 @@ impl qobject::CantoBackend {
             return;
         }
         let (should, settings_snap, track_snap) = {
-            let mut rust = self.as_mut().rust_mut();
+            let mut guard = self.as_mut().rust_mut();
+            let rust = &mut *guard;
+            if !rust.scrobbled_current {
+                let heard = (rust.db.as_ref(), rust.current_track.as_ref());
+                rust.current_play = match heard {
+                    (Some(db), Some(t)) => {
+                        let heard = pos_ms.min((unix_ms() - rust.song_began) as i64);
+                        db.add_play(t, (unix_ms() / 1000) as i64, heard).ok()
+                    }
+                    _ => None,
+                };
+            }
             if rust.scrobbled_current {
                 (false, rust.settings.clone(), None)
             } else {
@@ -345,6 +365,8 @@ impl qobject::CantoBackend {
         if list.is_empty() {
             return;
         }
+        list.iter_mut().for_each(|t| t.queued.clear());
+        self.as_mut().name_queue(&list);
         self.as_mut().cache_catalog_tracks(&list);
         let idx = if shuffle {
             simple_shuffle(&mut list);
@@ -560,7 +582,9 @@ impl qobject::CantoBackend {
             let mut rust = self.as_mut().rust_mut();
             let idx = rust.queue_index;
             if idx + 1 < rust.queue.len() {
-                simple_shuffle(&mut rust.queue[idx + 1..]);
+                let upcoming = &mut rust.queue[idx + 1..];
+                let first = user_part(upcoming); // what was added by hand keeps its turn
+                simple_shuffle(&mut upcoming[first..]);
             }
         }
         self.as_mut().refresh_queue_props();
@@ -587,9 +611,14 @@ impl qobject::CantoBackend {
         let id = track_id.to_string();
         if let Some(t) = self.as_ref().find_track(&id) {
             self.as_mut().seed_queue_from_current();
-            self.as_mut().rust_mut().queue.push(t);
+            {
+                let mut rust = self.as_mut().rust_mut();
+                let next = (rust.queue_index + 1).min(rust.queue.len());
+                let at = next + user_part(&rust.queue[next..]);
+                rust.queue.insert(at, Track { queued: "user".into(), ..t });
+            }
             self.as_mut().refresh_queue_props();
-            self.set_status_message(QString::from("Added to the end of the queue"));
+            self.set_status_message(QString::from("Added to the queue"));
         }
     }
 
@@ -600,7 +629,7 @@ impl qobject::CantoBackend {
             {
                 let mut rust = self.as_mut().rust_mut();
                 let pos = (rust.queue_index + 1).min(rust.queue.len());
-                rust.queue.insert(pos, t);
+                rust.queue.insert(pos, Track { queued: "user".into(), ..t });
             }
             self.as_mut().refresh_queue_props();
             self.set_status_message(QString::from("Plays next"));
@@ -624,6 +653,12 @@ impl qobject::CantoBackend {
         if let Some(t) = item {
             self.start_playing_track(t);
         }
+    }
+
+    /// "From …" above the queue: the album when all songs share one. A playlist sets its name after this.
+    pub(super) fn name_queue(mut self: Pin<&mut Self>, tracks: &[Track]) {
+        let album = tracks.first().filter(|f| tracks.len() > 1 && tracks.iter().all(|t| t.album_id == f.album_id));
+        self.as_mut().set_queue_title(QString::from(album.map_or("", |t| t.album.as_str())));
     }
 
     /// Both counted from the first song that is still to come
@@ -958,7 +993,7 @@ impl qobject::CantoBackend {
             let client = AppleMusicClient::new();
             match client.fetch_album_detail(&dt, &ut, &sf, &cid).await {
                 Ok((_, tracks)) if !tracks.is_empty() => {
-                    let _ = tx.send(BgEvent::CatalogPlayReady { tracks, shuffle });
+                    let _ = tx.send(BgEvent::CatalogPlayReady { tracks, shuffle, from: String::new() });
                 }
                 _ => {
                     let _ = tx.send(BgEvent::Status("No songs to play were found".into()));
@@ -985,8 +1020,8 @@ impl qobject::CantoBackend {
         runtime().spawn(async move {
             let client = AppleMusicClient::new();
             match client.fetch_playlist_detail(&dt, &ut, &sf, &cid).await {
-                Ok((_, tracks)) if !tracks.is_empty() => {
-                    let _ = tx.send(BgEvent::CatalogPlayReady { tracks, shuffle });
+                Ok((list, tracks)) if !tracks.is_empty() => {
+                    let _ = tx.send(BgEvent::CatalogPlayReady { tracks, shuffle, from: list.name });
                 }
                 _ => {
                     let _ = tx.send(BgEvent::Status("No songs to play were found".into()));

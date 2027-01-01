@@ -5,6 +5,21 @@ import QtQuick
 QtObject {
     signal artistRequested(var item) // a track or an album
     signal albumRequested(var track)
+    signal coverRequested(string url, string title)
+
+    // A song held with the mouse, and the place it would be dropped on (SongArea, DropSpot)
+    property var dragSong: null
+    property point dragPoint
+    property var dropSpot: null
+    function drop() {
+        var song = dragSong, spot = dropSpot
+        dragSong = null; dropSpot = null
+        if (spot) spot.dropped(song)
+    }
+    // Names of the icons in the narrow sidebar
+    property string tip: ""
+    property point tipAt
+
     // The selected sidebar row; the highlight glides to it
     property Item sidebarRow: null
 

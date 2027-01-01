@@ -68,7 +68,6 @@ Item {
                     id: order
                     view: list
                     rowHeight: 52
-                    count: editor.rows.length
                     onMoved: function(a, b) { var r = editor.rows.slice(); r.splice(b, 0, r.splice(a, 1)[0]); editor.rows = r }
                 }
                 delegate: Item {
@@ -92,7 +91,7 @@ Item {
                                 Text { Layout.fillWidth: true; text: modelData.artist || ""; font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textSecondary; elide: Text.ElideRight }
                             }
                             IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; icon: "close"; iconSize: 11; iconColor: Theme.textSecondary; label: qsTr("Remove"); onClicked: { var r = editor.rows.slice(); r.splice(index, 1); editor.rows = r } }
-                            DragHandle { sorter: order; row: songRow; index: songRow.index }
+                            DragHandle { sorter: order; row: songRow; index: songRow.index; high: editor.rows.length - 1 }
                         }
                     }
                     required property int index

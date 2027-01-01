@@ -361,7 +361,10 @@ impl AppleMusicClient {
             }
         }
 
+        let newest = &item["views"]["latest-release"]["data"][0];
         Ok(ArtistDetail {
+            latest: parse_apple_album(newest),
+            latest_date: newest["attributes"]["releaseDate"].as_str().unwrap_or_default().to_string(),
             hero_url: wide.unwrap_or_else(|| artwork_url.replace("800x800", "1400x1400")),
             id: artist_id.to_string(),
             name,
@@ -1189,6 +1192,7 @@ fn parse_apple_track(item: &Value) -> Option<Track> {
         is_explicit,
         is_favorite: false,
         palette,
+        queued: String::new(),
     })
 }
 

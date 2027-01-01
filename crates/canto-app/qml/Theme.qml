@@ -122,6 +122,7 @@ QtObject {
 
     // The open album or playlist colors the whole window, as on the Mac. Main.qml sets this; null = neutral
     property var page: null
+    property string windowColor: "page" // "page", "song" or "off"
     readonly property color iconTint: page ? page.fg : accent
     // Switches, sliders and focus rings in menus and dialogs, and the knob that stays visible on them
     readonly property color controlTint: page && !playerOpen ? page.fg : solidButton
@@ -134,6 +135,11 @@ QtObject {
         return Math.floor(Math.max(min, Math.min(max, (pageWidth - 72 - (count - 1) * gap) / count)))
     }
 
+    // "1 hr 25 min", for lists
+    function longTime(ms) {
+        var min = Math.max(1, Math.round(ms / 60000)), h = Math.floor(min / 60)
+        return h ? qsTr("%1 hr %2 min").arg(h).arg(min % 60) : qsTr("%n minute(s)", "", min)
+    }
     function formatTime(ms) {
         if (!ms || ms < 0) return "0:00"
         var totalSec = Math.floor(ms / 1000)

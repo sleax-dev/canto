@@ -23,7 +23,6 @@ Item {
     signal goBackRequested()
     signal searchSubmitted(string query)
     signal openAppleSignIn()
-    signal openFolderPicker()
     signal toggleTheme()
     signal createPlaylistRequested(string name)
     signal createFolderRequested(string name)
@@ -31,6 +30,9 @@ Item {
     property var folders: []
     property var closedFolders: ({})
     property bool creatingFolder: false
+    property bool compact: false // only icons
+    signal compactToggled()
+    signal songDropped(string listId, var song)
     // Folders with their playlists under them, then the playlists outside of any folder
     readonly property var playlistRows: {
         var out = [], known = {}, inside = {}
@@ -63,6 +65,8 @@ Item {
     signal windowMaximizeRequested()
     signal playlistMenuRequested(string kind, string id, string name, real gx, real gy)
 
+    // Left behind with the keyboard, the field would swallow the space bar and not open again on a click
+    onActiveRouteChanged: if (activeRoute !== "search") searchField.focus = false
     // Escape inside one of our fields: returns true when it consumed the key
     function cancelInput() {
         if (newPlField.activeFocus || creatingPlaylist) {
@@ -79,6 +83,7 @@ Item {
         return false
     }
     function focusSearch() {
+        if (compact) compactToggled()
         searchField.forceActiveFocus()
         searchField.selectAll()
     }
@@ -93,7 +98,8 @@ Item {
         newPlField.forceActiveFocus()
     }
 
-    width: 244
+    width: compact ? 64 : 244
+    Behavior on width { enabled: !Theme.reducedMotion; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
     Rectangle {
         anchors.fill: parent
@@ -112,7 +118,17 @@ Item {
         anchors { fill: parent; topMargin: 10; bottomMargin: 8; leftMargin: 12; rightMargin: 12 }
         spacing: 10
 
+        ColumnLayout {
+            visible: sidebar.compact
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            spacing: 4
+            Tipped { icon: "sidebar"; label: qsTr("Show Sidebar"); onClicked: sidebar.compactToggled() }
+            Tipped { icon: "back"; label: qsTr("Back"); enabled: sidebar.canGoBack; onClicked: sidebar.goBackRequested() }
+            Tipped { icon: "search"; label: qsTr("Search"); onClicked: { sidebar.focusSearch() } }
+        }
         RowLayout {
+            visible: !sidebar.compact
             Layout.fillWidth: true
             Layout.fillHeight: false
             Layout.preferredHeight: 34
@@ -140,6 +156,7 @@ Item {
         }
 
         Rectangle {
+            visible: !sidebar.compact
             Layout.fillWidth: true
             Layout.preferredHeight: 34
             radius: 7
@@ -234,6 +251,7 @@ Item {
                     NavRow { level: 1; icon: "albums"; label: qsTr("Albums"); active: sidebar.activeRoute === "albums"; onSelected: sidebar.navigate("albums") }
                     NavRow { level: 1; icon: "music"; label: qsTr("Songs"); active: sidebar.activeRoute === "songs"; onSelected: sidebar.navigate("songs") }
                     NavRow { level: 1; icon: "folder"; label: qsTr("Local Music"); active: sidebar.activeRoute === "local" && sidebar.appleSignedIn; badge: sidebar.localCount; onSelected: sidebar.navigate("local") }
+                    NavRow { level: 1; icon: "chart"; label: qsTr("Listening Summary"); active: sidebar.activeRoute === "replay"; onSelected: sidebar.navigate("replay") }
                 }
 
                 NavRow { visible: sidebar.appleSignedIn; Layout.topMargin: 8; icon: "playlist"; label: qsTr("Playlists"); group: true; open: sidebar.playlistsExpanded; action: "plus"; actionLabel: qsTr("New playlist"); actionAlways: true; onSelected: sidebar.playlistsExpanded = !sidebar.playlistsExpanded; onActionClicked: function(gx, gy) { sidebar.createMenuRequested(gx, gy) } }
@@ -263,7 +281,7 @@ Item {
                     }
                 }
                 Rectangle {
-                    visible: !sidebar.appleSignedIn
+                    visible: !sidebar.appleSignedIn && !sidebar.compact
                     Layout.fillWidth: true
                     Layout.topMargin: 16
                     Layout.preferredHeight: offer.implicitHeight + 28
@@ -282,12 +300,14 @@ Item {
                 Collapsible {
                     visible: sidebar.appleSignedIn
                     open: sidebar.playlistsExpanded
-                    NavRow { level: 1; icon: "star"; label: qsTr("Favorite Songs"); active: sidebar.activeRoute === "favorites"; onSelected: sidebar.navigate("favorites") }
+                    NavRow { dropLabel: qsTr("Add to Favorites"); onDropped: function(song) { sidebar.songDropped("favorites", song) } level: 1; icon: "star"; label: qsTr("Favorite Songs"); active: sidebar.activeRoute === "favorites"; onSelected: sidebar.navigate("favorites") }
                     Repeater {
                         model: sidebar.playlistRows
                         NavRow {
                             readonly property var list: modelData.list || null
                             level: modelData.level
+                            dropLabel: list && (list.canEdit || list.source === "local") ? qsTr("Add to “%1”").arg(list.name) : ""
+                            onDropped: function(song) { sidebar.songDropped(list.id, song) }
                             group: !list; open: !!modelData.open
                             icon: list ? "playlist" : "folder"; iconColor: Theme.textSecondary
                             artwork: list ? list.artworkUrl || "" : ""
@@ -333,10 +353,12 @@ Item {
                     id: avatar
                     anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
                     width: 28
+                    visible: true
                     source: sidebar.appleSignedIn ? sidebar.profile.artworkUrl || "" : ""
                     name: sidebar.appleSignedIn ? sidebar.profile.name || "" : ""
                 }
                 Text {
+                    visible: !sidebar.compact
                     anchors { left: avatar.right; right: parent.right; leftMargin: 9; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     text: !sidebar.appleSignedIn ? qsTr("Sign In") : sidebar.profile.name || qsTr("My Account")
                     font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Medium
@@ -345,8 +367,8 @@ Item {
                 }
                 MouseArea { id: accArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sidebar.openAppleSignIn() }
             }
-            IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: "folder"; label: qsTr("Add music folder"); iconSize: 15; iconColor: Theme.textSecondary; onClicked: sidebar.openFolderPicker() }
-            IconButton { Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: Theme.dark ? "sun" : "moon"; label: qsTr("Switch theme"); iconSize: 15; iconColor: Theme.textSecondary; onClicked: sidebar.toggleTheme() }
+            IconButton { visible: !sidebar.compact; Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: "sidebar"; label: qsTr("Narrow Sidebar"); iconSize: 16; iconColor: Theme.textSecondary; onClicked: sidebar.compactToggled() }
+            IconButton { visible: !sidebar.compact; Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 6; icon: Theme.dark ? "sun" : "moon"; label: qsTr("Switch theme"); iconSize: 15; iconColor: Theme.textSecondary; onClicked: sidebar.toggleTheme() }
         }
     }
 
@@ -354,15 +376,22 @@ Item {
     component Collapsible: Item {
         id: fold
         property bool open: true
-        property real reveal: open ? 1 : 0
+        property real reveal: open || sidebar.compact ? 1 : 0
         default property alias rows: body.data
         Behavior on reveal { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Layout.fillWidth: true
         Layout.preferredHeight: body.implicitHeight * reveal
         clip: reveal < 1
         opacity: reveal
-        enabled: open
+        enabled: open || sidebar.compact
         ColumnLayout { id: body; width: parent.width; spacing: 2 }
+    }
+
+    component Tipped: IconButton {
+        Layout.alignment: Qt.AlignHCenter
+        Layout.preferredWidth: 36; Layout.preferredHeight: 32
+        radius: 7; iconSize: 17
+        onContainsMouseChanged: if (containsMouse) { Nav.tipAt = mapToItem(null, width + 12, height / 2); Nav.tip = label } else if (Nav.tip === label) Nav.tip = ""
     }
 
     component NavRow: Rectangle {
@@ -379,13 +408,19 @@ Item {
         property string action: ""
         property string actionLabel: ""
         property bool actionAlways: false
+        property string dropLabel: "" // what letting go of a song here does
+        signal dropped(var song)
+        readonly property bool heading: group && sidebar.compact
         signal selected()
         signal actionClicked(real gx, real gy)
         signal menuRequested(real gx, real gy)
 
         readonly property bool hovered: rowArea.containsMouse || act.containsMouse
+        onHoveredChanged: if (sidebar.compact || Nav.tip === label) { Nav.tipAt = mapToItem(null, width + 10, height / 2); Nav.tip = hovered && sidebar.compact ? label : Nav.tip === label ? "" : Nav.tip }
         Layout.fillWidth: true
-        Layout.preferredHeight: 32
+        Layout.preferredHeight: heading ? 0 : 32
+        opacity: heading ? 0 : 1
+        enabled: !heading
         radius: 6
         color: !active && hovered ? Theme.bgHover : Theme.alpha(Theme.textPrimary, 0)
         Behavior on color { ColorAnimation { duration: 130 } }
@@ -396,6 +431,7 @@ Item {
         Accessible.name: label
         Accessible.onPressAction: navRow.selected()
 
+        DropSpot { label: navRow.dropLabel; onDropped: function(song) { navRow.dropped(song) } }
         MouseArea {
             id: rowArea
             anchors.fill: parent
@@ -410,7 +446,7 @@ Item {
             }
         }
         RowLayout {
-            anchors { fill: parent; leftMargin: 12 + navRow.level * 15; rightMargin: 8 }
+            anchors { fill: parent; leftMargin: sidebar.compact ? (navRow.artwork.length ? 10 : 12) : 12 + navRow.level * 15; rightMargin: 8 }
             spacing: 10
             Item {
                 Layout.preferredWidth: navRow.artwork.length ? 20 : 16
@@ -419,6 +455,7 @@ Item {
                 RoundedImage { anchors.fill: parent; visible: navRow.artwork.length > 0; radius: 4; source: navRow.artwork }
             }
             Text {
+                visible: !sidebar.compact
                 Layout.fillWidth: true
                 text: navRow.label
                 font.family: Theme.fontFamily; font.pixelSize: 13
@@ -426,10 +463,10 @@ Item {
                 color: Theme.textPrimary
                 elide: Text.ElideRight
             }
-            Text { visible: navRow.badge > 0; text: navRow.badge; font.family: Theme.fontFamily; font.pixelSize: 11; font.features: ({ "tnum": 1 }); color: Theme.textTertiary }
-            IconButton { id: act; visible: navRow.action.length > 0 && (navRow.actionAlways || rowArea.containsMouse || containsMouse); Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 5; icon: navRow.action; label: navRow.actionLabel; iconSize: navRow.action === "close" ? 10 : 13; iconColor: Theme.textSecondary; onClicked: function(gx, gy) { navRow.actionClicked(gx, gy) } }
+            Text { visible: navRow.badge > 0 && !sidebar.compact; text: navRow.badge; font.family: Theme.fontFamily; font.pixelSize: 11; font.features: ({ "tnum": 1 }); color: Theme.textTertiary }
+            IconButton { id: act; visible: !sidebar.compact && navRow.action.length > 0 && (navRow.actionAlways || rowArea.containsMouse || containsMouse); Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 5; icon: navRow.action; label: navRow.actionLabel; iconSize: navRow.action === "close" ? 10 : 13; iconColor: Theme.textSecondary; onClicked: function(gx, gy) { navRow.actionClicked(gx, gy) } }
             SfIcon {
-                visible: navRow.group
+                visible: navRow.group && !sidebar.compact
                 Layout.preferredWidth: 11; Layout.preferredHeight: 11
                 name: "chevron-down"; strokeWidth: 2.4; color: Theme.textTertiary
                 rotation: navRow.open ? 180 : 0

@@ -84,18 +84,12 @@ Rectangle {
         }
     }
 
-    MouseArea {
+    SongArea {
         id: area
         anchors.fill: parent
         z: -1
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: function(m) {
-            if (m.button === Qt.RightButton) {
-                var p = mapToItem(null, m.x, m.y)
-                tile.menuRequested(p.x, p.y)
-            } else tile.played()
-        }
+        song: tile.track
+        onPicked: tile.played()
+        onMenuRequested: function(gx, gy) { tile.menuRequested(gx, gy) }
     }
 }

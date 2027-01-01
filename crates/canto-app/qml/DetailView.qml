@@ -33,6 +33,16 @@ SmoothFlickable {
         return out
     }
     signal togglePin()
+    signal startRadio()
+    // What the list shows after searching and sorting
+    property string order: ""
+    readonly property bool searchable: tracks.length > 8
+    readonly property var rows: {
+        var words = find.text.trim().toLocaleLowerCase().split(/\s+/), list = tracks
+        if (words[0]) list = list.filter(function(t) { var all = (t.title + " " + t.artist + " " + t.album).toLocaleLowerCase(); return words.every(function(w) { return all.indexOf(w) >= 0 }) })
+        if (!order) return list
+        return list.slice().sort(order === "time" ? function(a, b) { return a.durationMs - b.durationMs } : function(a, b) { return String(a[page.order]).localeCompare(String(b[page.order])) })
+    }
     signal openTrackMenu(var track, real gx, real gy)
     signal openMenu(real gx, real gy)
 
@@ -64,7 +74,7 @@ SmoothFlickable {
     }
 
     contentHeight: col.y + col.implicitHeight + 72
-    onInfoChanged: if (info.id !== shownId) { shownId = info.id || ""; contentY = 0 }
+    onInfoChanged: if (info.id !== shownId) { shownId = info.id || ""; contentY = 0; find.text = ""; order = "" }
     property string shownId: ""
     onVisibleChanged: if (visible) paper.enter()
     PagePaper { id: paper; parent: page; tint: page.tint; bottomRightRadius: page.bottomRightRadius }
@@ -94,6 +104,7 @@ SmoothFlickable {
                     property size u_totalSize: Qt.size(width, height)
                     fragmentShader: "qrc:/canto/shaders/soft_shadow.frag.qsb"
                 }
+                MouseArea { anchors.fill: parent; z: 2; enabled: !!page.info.artworkUrl; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: Nav.coverRequested(page.info.artworkUrl, page.info.title || page.info.name) }
                 Rectangle { anchors.fill: parent; radius: 8; color: Theme.bgSurface2; SfIcon { anchors.centerIn: parent; width: 56; height: 56; name: page.isAlbum ? "music" : "playlist"; color: Theme.textTertiary } }
                 RoundedImage { anchors.fill: parent; radius: 8; source: page.info.artworkUrl || (page.covers.length && page.covers.length < 4 ? page.covers[0] : "") }
                 Item { id: gridMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: 8 } }
@@ -196,6 +207,21 @@ SmoothFlickable {
             Layout.fillWidth: true
             spacing: 0
 
+            RowLayout {
+                visible: page.searchable
+                Layout.fillWidth: true
+                Layout.bottomMargin: 12
+                spacing: 10
+                FilterField { id: find; Layout.preferredWidth: Math.min(240, page.width * 0.35); textColor: page.fg; fill: page.btn }
+                Item { Layout.fillWidth: true }
+                Picker {
+                    options: [["", page.isAlbum ? qsTr("Album order") : qsTr("List order")], ["title", qsTr("Title")]].concat(page.isAlbum ? [] : [["artist", qsTr("Artist")], ["album", qsTr("Album")]]).concat([["time", qsTr("Time")]])
+                    value: page.order; textColor: page.fg; fill: page.btn
+                    onPicked: function(v) { page.order = v }
+                }
+            }
+            Text { visible: page.tracks.length > 0 && !page.rows.length; Layout.topMargin: 10; text: qsTr("Nothing found in this list"); font.family: Theme.fontFamily; font.pixelSize: 13; color: page.fgDim }
+
             PageSkeleton {
                 visible: page.loading && !page.tracks.length
                 Layout.fillWidth: true
@@ -209,7 +235,7 @@ SmoothFlickable {
 
             // Blocks of 50, each built once it comes near the screen: long lists open at once
             Repeater {
-                model: Math.ceil(page.tracks.length / 50)
+                model: Math.ceil(page.rows.length / 50)
                 Loader {
                     id: chunk
                     readonly property int base: index * 50
@@ -219,12 +245,12 @@ SmoothFlickable {
                     onNearChanged: if (near) built = true
                     Component.onCompleted: if (near) built = true
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(50, page.tracks.length - base) * rowHeight
+                    Layout.preferredHeight: Math.min(50, page.rows.length - base) * rowHeight
                     active: built
                     sourceComponent: ColumnLayout {
                         spacing: 0
                         Repeater {
-                            model: chunk.active ? page.tracks.slice(chunk.base, chunk.base + 50) : []
+                            model: chunk.active ? page.rows.slice(chunk.base, chunk.base + 50) : []
                             Rectangle {
                                 id: row
                                 readonly property bool isCurrent: modelData.id === page.currentTrackId
@@ -303,19 +329,13 @@ SmoothFlickable {
                                         onClicked: function(gx, gy) { page.openTrackMenu(modelData, gx, gy) }
                                     }
                                 }
-                                MouseArea {
+                                SongArea {
                                     id: area
                                     anchors.fill: parent
                                     z: -1
-                                    hoverEnabled: true
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: function(m) {
-                                        if (m.button === Qt.RightButton) {
-                                            var p = mapToItem(null, m.x, m.y)
-                                            page.openTrackMenu(modelData, p.x, p.y)
-                                        } else page.playTrackList(page.tracks, chunk.base + index, false)
-                                    }
+                                    song: modelData
+                                    onPicked: page.playTrackList(page.rows, chunk.base + index, false)
+                                    onMenuRequested: function(gx, gy) { page.openTrackMenu(modelData, gx, gy) }
                                 }
                             }
                         }

@@ -13,6 +13,10 @@ QtObject {
     }
 
     readonly property var known: [
+        QT_TRANSLATE_NOOP("Backend", "Cover saved"),
+        QT_TRANSLATE_NOOP("Backend", "The cover could not be saved"),
+        QT_TRANSLATE_NOOP("Backend", "Listening history deleted"),
+        QT_TRANSLATE_NOOP("Backend", "Added to the queue"),
         QT_TRANSLATE_NOOP("Backend", "%1 songs deleted from your library"),
         QT_TRANSLATE_NOOP("Backend", "Apple Music did not delete everything, try again"),
         QT_TRANSLATE_NOOP("Backend", "The playlist could not be changed in Apple Music, try again"),
@@ -31,7 +35,6 @@ QtObject {
         QT_TRANSLATE_NOOP("Backend", "%1 local songs scanned"),
         QT_TRANSLATE_NOOP("Backend", "%1 songs added"),
         QT_TRANSLATE_NOOP("Backend", "Added to favorites"),
-        QT_TRANSLATE_NOOP("Backend", "Added to the end of the queue"),
         QT_TRANSLATE_NOOP("Backend", "Added to the playlist"),
         QT_TRANSLATE_NOOP("Backend", "Added to your library"),
         QT_TRANSLATE_NOOP("Backend", "Adding to your Apple Music library…"),

@@ -43,6 +43,10 @@ Item {
     signal toggleAutoplay()
     signal openTrackMenu(var track, real gx, real gy)
     signal windowDragRequested()
+    property string look: "cover" // "cover", "immersive" or "vinyl"
+    signal lookPicked(string look)
+    property string queueTitle: ""
+    readonly property bool immersive: look === "immersive" && !!currentTrack.artworkUrl && GraphicsInfo.api !== GraphicsInfo.Software
 
     visible: opacity > 0.01
     opacity: open ? 1.0 : 0.0
@@ -112,6 +116,31 @@ Item {
         }
     }
     Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.18) }
+
+    // ---- the cover without edges: as large as the window, dissolving into the backdrop
+    Item {
+        id: bigArt
+        visible: opacity > 0.01
+        opacity: overlay.immersive && overlay.open ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.InOutQuad } }
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: overlay.sideVisible ? parent.width * 0.60 : parent.width
+        Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+        Image {
+            id: bigImage
+            anchors.fill: parent
+            source: overlay.immersive ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            retainWhileLoading: true
+            layer.enabled: true
+            layer.effect: ShaderEffect {
+                property real u_right: overlay.sideVisible ? 0.50 : 1.0
+                property real u_bottom: 0.38
+                fragmentShader: "qrc:/canto/shaders/melt.frag.qsb"
+            }
+        }
+    }
     MouseArea { anchors.fill: parent } // keeps clicks off the page behind
     // Only the top strip moves the window: a near miss on a slider must not
     MouseArea { anchors { left: parent.left; right: parent.right; top: parent.top } height: 56; onPressed: overlay.windowDragRequested() }
@@ -148,6 +177,15 @@ Item {
         CapsuleButton { icon: "queue"; label: qsTr("Up Next"); on: overlay.showQueue; onClicked: { overlay.showQueue = !overlay.showQueue; overlay.showLyrics = false } }
     }
 
+    Capsule {
+        anchors { left: parent.left; bottom: parent.bottom; margins: 16 }
+        width: 110
+        z: 5
+        CapsuleButton { icon: "picture"; label: qsTr("Cover"); on: overlay.look === "cover"; onClicked: overlay.lookPicked("cover") }
+        CapsuleButton { icon: "picture-melt"; label: qsTr("Immersive"); on: overlay.look === "immersive"; onClicked: overlay.lookPicked("immersive") }
+        CapsuleButton { icon: "disc"; label: qsTr("Record"); on: overlay.look === "vinyl"; onClicked: overlay.lookPicked("vinyl") }
+    }
+
     // ---- artwork and controls
     Item {
         id: leftPane
@@ -159,11 +197,21 @@ Item {
             id: player
             // Cover size follows both window directions, so the controls never run off the bottom
             readonly property real cover: Math.max(180, Math.min(leftPane.width * 0.66, overlay.height - 300, 460))
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: overlay.immersive ? leftPane.height - height - 34 : (leftPane.height - height) / 2
             width: cover
             spacing: 0
 
+            Vinyl {
+                visible: overlay.look === "vinyl"
+                width: player.cover * 0.94
+                cover: overlay.currentTrack.artworkUrl || ""
+                playing: overlay.isPlaying && overlay.open
+                still: overlay.reducedMotion
+                progress: overlay.durationMs > 0 ? overlay.positionMs / overlay.durationMs : 0
+            }
             Item {
+                visible: overlay.look === "cover" || (overlay.look === "immersive" && !overlay.immersive)
                 width: player.cover; height: width
                 scale: overlay.isPlaying ? 1.0 : 0.94
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
@@ -278,6 +326,10 @@ Item {
             anchors { fill: parent; topMargin: 56; bottomMargin: 56 }
             visible: overlay.showQueue
             textColor: "#FFFFFF"
+            current: overlay.currentTrack
+            isPlaying: overlay.isPlaying
+            from: overlay.queueTitle
+            leftMs: Math.round(Math.max(0, overlay.durationMs - overlay.positionMs) / 20000) * 20000
             queue: overlay.queueTracks
             history: overlay.historyTracks
             autoplayEnabled: overlay.autoplayEnabled

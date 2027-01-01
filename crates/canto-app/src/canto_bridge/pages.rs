@@ -204,6 +204,46 @@ impl qobject::CantoBackend {
         });
     }
 
+    /// The cover in the best size Apple has, written to the file the user chose
+    pub fn save_cover(self: Pin<&mut Self>, url: &QString, file: &QString) {
+        let (url, file) = (url.to_string(), file.to_string());
+        let file = file.strip_prefix("file://").unwrap_or(&file);
+        let Ok(file) = urlencoding::decode(file).map(|f| PathBuf::from(f.into_owned())) else { return };
+        let tx = self.rust().bg_tx.clone();
+        runtime().spawn(async move {
+            let picture = match url.strip_prefix("file://") {
+                Some(path) => std::fs::read(path).map_err(anyhow::Error::from),
+                None => AppleMusicClient::new().download_preview_bytes(&url).await,
+            };
+            let saved = picture.and_then(|bytes| Ok(std::fs::write(&file, bytes)?));
+            let _ = tx.send(BgEvent::Status(match saved {
+                Ok(()) => "Cover saved".into(),
+                Err(e) => {
+                    tracing::warn!("saving a cover: {e}");
+                    "The cover could not be saved".into()
+                }
+            }));
+        });
+    }
+
+    pub fn load_listening(mut self: Pin<&mut Self>, period: &QString) {
+        let found = self.rust().db.as_ref().map(|d| d.listening(&period.to_string()));
+        match found {
+            Some(Ok(v)) => self.as_mut().set_listening_json(QString::from(&v.to_string())),
+            Some(Err(e)) => tracing::warn!("listening summary: {e}"),
+            None => {}
+        }
+    }
+
+    pub fn forget_listening(mut self: Pin<&mut Self>) {
+        if let Some(db) = self.rust().db.as_ref() {
+            let _ = db.forget_plays();
+        }
+        self.as_mut().rust_mut().current_play = None;
+        self.as_mut().load_listening(&QString::from(""));
+        self.set_status_message(QString::from("Listening history deleted"));
+    }
+
     /// The whole list behind a row; `key` as in `AppleMusicClient::fetch_all`
     pub fn load_all(mut self: Pin<&mut Self>, key: &QString) {
         let key = key.to_string();

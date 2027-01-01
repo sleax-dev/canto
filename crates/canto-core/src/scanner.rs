@@ -177,6 +177,7 @@ fn parse_local_track(path: &Path, ext: &str, artwork_cache_dir: &Path) -> Option
         is_explicit: false,
         is_favorite: false,
         palette,
+        queued: String::new(),
     })
 }
 

@@ -39,7 +39,7 @@ fn compile_shaders() {
     let shader_out_dir = manifest_dir.join("qml/shaders");
     std::fs::create_dir_all(&shader_out_dir).expect("create qml/shaders dir");
 
-    for name in ["ambient_mesh.frag", "soft_shadow.frag", "rounded_image.frag", "word_fill.frag"] {
+    for name in ["ambient_mesh.frag", "soft_shadow.frag", "rounded_image.frag", "word_fill.frag", "melt.frag"] {
         let src = shader_src_dir.join(name);
         let dst = shader_out_dir.join(format!("{name}.qsb"));
         println!("cargo:rerun-if-changed={}", src.display());
@@ -73,6 +73,15 @@ fn main() {
                 "qml/Avatar.qml",
                 "qml/Tray.qml",
                 "qml/Toggle.qml",
+                "qml/Segments.qml",
+                "qml/SongPanel.qml",
+                "qml/Picker.qml",
+                "qml/FilterField.qml",
+                "qml/SongArea.qml",
+                "qml/DropSpot.qml",
+                "qml/Vinyl.qml",
+                "qml/CoverViewer.qml",
+                "qml/ReplayView.qml",
                 "qml/DragSort.qml",
                 "qml/DragHandle.qml",
                 "qml/PlaylistEditor.qml",

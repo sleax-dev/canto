@@ -14,11 +14,23 @@
 - Reorder Up Next by dragging
 - Offline music: added or dropped files are copied into one folder and play without internet
 - Smooth transitions between songs
+- Up Next in parts: playing now, added by you, the album or list, Autoplay, with the time that is left
+- The full player can show the cover, the cover melting into the window, or a turning record; the mini player joins in with the record
+- Listening summary: minutes, songs, artists and albums of a month, a year or all time, counted on your computer only
+- About This Song: a panel with the cover, credits and what comes next
+- Start a radio from a song or an artist
+- Drag a song onto a playlist, the queue or the player
+- Search and sort inside playlists, albums and your songs; click a column to sort
+- Home greets you with what you played last, and search remembers what you looked for
+- The newest release on artist pages; covers in full size, to look at or to save
+- A narrow sidebar, and a window that takes the color of the playing song
 - Choose the highlight color, the keyboard shortcuts, and whether the player is at the top or floats at the bottom
 
 **Better**
 
 - Switches, choices and equalizer faders look like those of macOS, in your highlight color
+- Signing in no longer hangs after the e-mail address: Apple's page waited for passkeys, which an app window does not have
+- Discord says "Listening to Canto"
 - The sign-in window shows Apple's page unchanged, with its real address
 - The equalizer now works for Apple Music songs too, not only for local files
 - Signing out asks first, stops the music and returns to a clean start page

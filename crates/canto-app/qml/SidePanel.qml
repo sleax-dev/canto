@@ -4,7 +4,16 @@ import QtQuick
 Item {
     id: panel
     property Item backdropSource: null
-    property string mode: "lyrics" // "lyrics" | "queue"
+    property string mode: "lyrics" // "lyrics" | "queue" | "song"
+    property string queueTitle: ""
+    property real durationMs: 0
+    property var credits: ({})
+    property bool signedIn: false
+    signal creditsRequested(string songId)
+    signal radioRequested(var track)
+    signal favoriteRequested()
+    signal songMenuRequested(real gx, real gy)
+    signal songDropped(var song)
     property real bottomRadius: 0
     property var currentTrack: ({})
     property var lyricsData: ({ synced: false, lines: [] })
@@ -50,6 +59,10 @@ Item {
     QueueList {
         anchors.fill: parent
         visible: panel.mode === "queue"
+        current: panel.currentTrack
+        isPlaying: panel.isPlaying
+        from: panel.queueTitle
+        leftMs: Math.round(Math.max(0, panel.durationMs - panel.positionMs) / 20000) * 20000
         queue: panel.queue
         history: panel.history
         autoplayEnabled: panel.autoplayEnabled
@@ -60,4 +73,18 @@ Item {
         onClearQueue: panel.clearQueue()
         onToggleAutoplay: panel.toggleAutoplay()
     }
+    SongPanel {
+        anchors.fill: parent
+        visible: panel.mode === "song"
+        track: panel.currentTrack
+        next: panel.queue.length ? panel.queue[0] : null
+        credits: panel.credits
+        signedIn: panel.signedIn
+        onCreditsRequested: function(id) { panel.creditsRequested(id) }
+        onRadioRequested: function(t) { panel.radioRequested(t) }
+        onFavoriteRequested: panel.favoriteRequested()
+        onMenuRequested: function(gx, gy) { panel.songMenuRequested(gx, gy) }
+        onNextClicked: panel.playQueueIndex(0)
+    }
+    DropSpot { visible: panel.mode === "queue"; label: qsTr("Add to Queue"); radius: 0; onDropped: function(song) { panel.songDropped(song) } }
 }

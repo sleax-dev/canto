@@ -14,7 +14,11 @@ Item {
     signal openFolderPicker()
     signal addFiles()
 
+    property string order: ""
+    onLocalOnlyChanged: order = ""
+    onByTitleChanged: order = ""
     property var filteredAlbums: {
+        if (order) return albums.filter(function(a) { return !localOnly || a.source === "local" }).sort(order === "year" ? function(a, b) { return b.year - a.year } : function(a, b) { return String(a[albView.order]).localeCompare(String(b[albView.order])) })
         if (localOnly) return albums.filter(function(a) { return a.source === "local" })
         if (byTitle) return albums.slice().sort(function(a, b) { return a.title.localeCompare(b.title) })
         return albums
@@ -48,6 +52,7 @@ Item {
                     color: Theme.textPrimary
                 }
                 Item { Layout.fillWidth: true }
+                Picker { visible: albView.byTitle || albView.localOnly; options: (albView.byTitle ? [["", qsTr("Title")]] : [["", qsTr("Newest first")], ["title", qsTr("Title")]]).concat([["artist", qsTr("Artist")], ["year", qsTr("Year")]]); value: albView.order; onPicked: function(v) { albView.order = v } }
                 PillButton { visible: albView.localOnly; text: qsTr("Add Files"); icon: "import"; fill: Theme.bgSurface1; textColor: Theme.textPrimary; onClicked: albView.addFiles() }
                 PillButton { visible: albView.localOnly; text: qsTr("Add Folder"); icon: "plus"; fill: Theme.bgSurface1; textColor: Theme.textPrimary; onClicked: albView.openFolderPicker() }
             }

@@ -252,7 +252,7 @@ impl qobject::CantoBackend {
                         let already_cur = rust.current_track.as_ref().map(|c| c.id == t.id).unwrap_or(false);
                         let already_hist = rust.history.iter().take(15).any(|h| h.id == t.id);
                         if !already_in_q && !already_cur && !already_hist {
-                            rust.queue.push(t);
+                            rust.queue.push(Track { queued: "auto".into(), ..t });
                             added += 1;
                         }
                     }
@@ -268,8 +268,12 @@ impl qobject::CantoBackend {
                     self.as_mut().start_playing_track(t);
                 }
             }
-            BgEvent::CatalogPlayReady { mut tracks, shuffle } => {
+            BgEvent::CatalogPlayReady { mut tracks, shuffle, from } => {
                 if !tracks.is_empty() {
+                    self.as_mut().name_queue(&tracks);
+                    if !from.is_empty() {
+                        self.as_mut().set_queue_title(QString::from(&from));
+                    }
                     self.as_mut().cache_catalog_tracks(&tracks);
                     if shuffle {
                         simple_shuffle(&mut tracks);

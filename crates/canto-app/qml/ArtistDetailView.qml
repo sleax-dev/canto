@@ -18,6 +18,7 @@ SmoothFlickable {
     signal openItem(var item)
     signal seeAll(string key, string title)
     signal playItem(var item)
+    signal startRadio()
     signal openItemMenu(var item, real gx, real gy)
     onVisibleChanged: if (visible) paper.enter()
     PagePaper { id: paper; parent: artistView; tint: artistView.pageColor; bottomRightRadius: artistView.bottomRightRadius }
@@ -80,6 +81,7 @@ SmoothFlickable {
                 spacing: 14
                 IconButton { anchors.verticalCenter: parent.verticalCenter; width: 38; height: 38; icon: "shuffle"; iconSize: 17; label: qsTr("Shuffle play"); iconColor: artistView.tint.fg; fill: Theme.alpha(artistView.tint.fg, 0.14); hoverFill: Theme.alpha(artistView.tint.fg, 0.24); onClicked: artistView.playTrackList(artistView.topSongs, Math.floor(Math.random() * artistView.topSongs.length), true) }
                 IconButton { width: 58; height: 58; icon: "play"; iconSize: 26; label: qsTr("Play artist"); iconColor: artistView.tint.bg; fill: artistView.tint.fg; hoverFill: Theme.alpha(artistView.tint.fg, 0.86); onClicked: artistView.playTrackList(artistView.topSongs, 0, false) }
+                IconButton { anchors.verticalCenter: parent.verticalCenter; width: 38; height: 38; icon: "radio"; iconSize: 18; label: qsTr("Start Radio"); iconColor: artistView.tint.fg; fill: Theme.alpha(artistView.tint.fg, 0.16); hoverFill: Theme.alpha(artistView.tint.fg, 0.26); onClicked: artistView.startRadio() }
                 IconButton { visible: !!artistView.artist.editorialBio; anchors.verticalCenter: parent.verticalCenter; width: 38; height: 38; icon: "info"; iconSize: 18; label: qsTr("About"); iconColor: artistView.tint.fg; fill: Theme.alpha(artistView.tint.fg, 0.14); hoverFill: Theme.alpha(artistView.tint.fg, 0.24); onClicked: artistView.scrollToBottom() }
             }
         }
@@ -97,29 +99,48 @@ SmoothFlickable {
             color: Theme.textSecondary
         }
         PageSkeleton { visible: !!artistView.detail.loading; Layout.fillWidth: true; kind: "artist"; tile: artistView.tile }
-        ColumnLayout {
+        GridLayout {
+            id: top
+            readonly property var latest: artistView.artist.latest || null
+            readonly property bool beside: latest !== null && artistView.width >= 820
             visible: artistView.topSongs.length > 0
             Layout.fillWidth: true
-            spacing: 10
-            SectionTitle { text: qsTr("Top Songs"); link: true; onClicked: artistView.seeAll("artists/" + artistView.artist.id + "/top-songs", qsTr("Top Songs by %1").arg(artistView.artist.name)) }
-            GridLayout {
+            columns: beside ? 2 : 1
+            columnSpacing: 36; rowSpacing: 26
+            // The newest release beside the songs, as at Apple
+            ColumnLayout {
+                visible: top.latest !== null
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 200; Layout.maximumWidth: 200
+                spacing: 12
+                SectionTitle { text: qsTr("Latest Release") }
+                AlbumCard { cardWidth: 200; albumData: top.latest || ({}); onClicked: artistView.openAlbum(top.latest); onPlayClicked: artistView.playAlbum(top.latest); onMenuRequested: function(_, gx, gy) { artistView.openAlbumMenu(top.latest, gx, gy) } }
+                Text { Layout.topMargin: -8; text: artistView.artist.latestDate ? new Date(artistView.artist.latestDate + "T12:00:00").toLocaleDateString(Qt.locale(), Locale.LongFormat).replace(/^[^\d]*?, | [^\d ]+$/g, "") : ""; font.family: Theme.fontFamily; font.pixelSize: 12; color: Theme.textSecondary }
+            }
+            ColumnLayout {
+                visible: artistView.topSongs.length > 0
                 Layout.fillWidth: true
-                id: songGrid
-                columns: artistView.width >= 940 ? 3 : 2
-                columnSpacing: 20
-                rowSpacing: 0
-                Repeater {
-                    // Whole rows only
-                    model: artistView.topSongs.slice(0, Math.max(songGrid.columns, Math.floor(artistView.topSongs.length / songGrid.columns) * songGrid.columns))
-                    TrackTile {
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        track: modelData
-                        showArtist: false; showAlbum: true
-                        currentTrackId: artistView.currentTrackId
-                        isPlaying: artistView.isPlaying
-                        onPlayed: artistView.playTrackList(artistView.topSongs, index, false)
-                        onMenuRequested: function(gx, gy) { artistView.openTrackMenu(modelData, gx, gy) }
+                spacing: 10
+                SectionTitle { text: qsTr("Top Songs"); link: true; onClicked: artistView.seeAll("artists/" + artistView.artist.id + "/top-songs", qsTr("Top Songs by %1").arg(artistView.artist.name)) }
+                GridLayout {
+                    Layout.fillWidth: true
+                    id: songGrid
+                    columns: artistView.width >= (top.beside ? 1180 : 940) ? 3 : 2
+                    columnSpacing: 20
+                    rowSpacing: 0
+                    Repeater {
+                        // Whole rows only
+                        model: artistView.topSongs.slice(0, Math.max(songGrid.columns, Math.floor(artistView.topSongs.length / songGrid.columns) * songGrid.columns))
+                        TrackTile {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            track: modelData
+                            showArtist: false; showAlbum: true
+                            currentTrackId: artistView.currentTrackId
+                            isPlaying: artistView.isPlaying
+                            onPlayed: artistView.playTrackList(artistView.topSongs, index, false)
+                            onMenuRequested: function(gx, gy) { artistView.openTrackMenu(modelData, gx, gy) }
+                        }
                     }
                 }
             }

@@ -19,6 +19,9 @@ SmoothFlickable {
     signal playTrackList(var list, int startIndex, bool shuffle)
     signal openAppleSignIn()
     signal openStation(var station)
+    signal openFavorites()
+    readonly property string greeting: { var h = new Date().getHours(); return h < 5 ? qsTr("Good night") : h < 12 ? qsTr("Good morning") : h < 18 ? qsTr("Good afternoon") : qsTr("Good evening") }
+    readonly property var quick: recentShelf ? [{ favorites: true, name: qsTr("Favorite Songs") }].concat(recentShelf.items.slice(0, 7)) : []
     signal openTrackMenu(var track, real gx, real gy)
     signal openAlbumMenu(var album, real gx, real gy)
     signal openPlaylistMenu(var playlist, real gx, real gy)
@@ -68,13 +71,47 @@ SmoothFlickable {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Home")
+                text: homeView.appleSignedIn ? homeView.greeting : qsTr("Home")
                 font.family: Theme.fontDisplay; font.pixelSize: 32; font.weight: Font.Bold; font.letterSpacing: -0.6
                 color: Theme.textPrimary
             }
         }
 
         PageSkeleton { visible: !homeView.topPicks.length; Layout.fillWidth: true; kind: "home"; tile: homeView.tile; big: homeView.pickWidth }
+
+        // What was played last, one click away
+        GridLayout {
+            visible: homeView.quick.length > 0
+            Layout.fillWidth: true
+            Layout.topMargin: -8
+            columns: homeView.width >= 900 ? 4 : 2
+            columnSpacing: 12; rowSpacing: 12
+            Repeater {
+                model: homeView.quick
+                Rectangle {
+                    Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 56
+                    radius: 8
+                    color: quickArea.containsMouse || quickPlay.containsMouse ? Theme.bgSurface2 : Theme.bgSurface1
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.name || modelData.title
+                    Rectangle { id: quickArt; width: 56; height: 56; topLeftRadius: 8; bottomLeftRadius: 8; color: modelData.favorites ? Theme.accent : Theme.bgSurface2; SfIcon { anchors.centerIn: parent; width: 24; height: 24; name: modelData.favorites ? "star-fill" : "music"; color: "#FFFFFF" } }
+                    RoundedImage { visible: !modelData.favorites; anchors.fill: quickArt; radius: 8; source: modelData.artworkUrl || "" }
+                    Text { anchors { left: quickArt.right; right: quickPlay.visible ? quickPlay.left : parent.right; leftMargin: 12; rightMargin: 10; verticalCenter: parent.verticalCenter } text: modelData.name || modelData.title || ""; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.textPrimary; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                    IconButton { id: quickPlay; visible: !modelData.favorites && (quickArea.containsMouse || containsMouse); anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } width: 32; height: 32; icon: "play"; iconSize: 15; iconColor: Theme.solidButtonText; fill: Theme.solidButton; hoverFill: Theme.alpha(Theme.solidButton, 0.86); label: qsTr("Play"); onClicked: homeView.play(modelData) }
+                    MouseArea {
+                        id: quickArea
+                        anchors.fill: parent; z: -1
+                        hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: function(m) {
+                            if (modelData.favorites) { homeView.openFavorites(); return }
+                            var p = mapToItem(null, m.x, m.y)
+                            if (m.button === Qt.RightButton) homeView.menu(modelData, p.x, p.y); else homeView.open(modelData)
+                        }
+                    }
+                }
+            }
+        }
 
         ColumnLayout {
             visible: homeView.topPicks.length > 0
@@ -121,7 +158,7 @@ SmoothFlickable {
             }
         }
 
-        Shelf { title: qsTr("Recently Played"); items: homeView.recentShelf ? homeView.recentShelf.items : [] }
+        Shelf { title: qsTr("Recently Played"); items: homeView.recentShelf ? homeView.recentShelf.items.slice(7) : [] }
         Repeater {
             model: homeView.shelves
             Shelf { title: modelData.title; items: modelData.items }

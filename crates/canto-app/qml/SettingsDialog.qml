@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
@@ -231,6 +230,8 @@ Item {
                                 }
                             }
                         }
+                        Line { title: qsTr("Window color"); note: qsTr("Taken from the cover of the open page, or also from the song that is playing."); Segments { options: [["page", qsTr("Page")], ["song", qsTr("Page and Song")], ["off", qsTr("Off")]]; value: dlg.settings.windowColor || "page"; onPicked: function(v) { dlg.set("windowColor", v) } } }
+                        Line { title: qsTr("Narrow sidebar"); note: qsTr("Only the icons."); Toggle { checked: !!dlg.settings.sidebarCompact; onToggled: dlg.set("sidebarCompact", !checked) } }
                         Line { title: qsTr("Player position"); Segments { options: [["top", qsTr("Top")], ["bottom", qsTr("Bottom")]]; value: dlg.settings.playerPosition || "top"; onPicked: function(v) { dlg.set("playerPosition", v) } } }
                         Line { title: qsTr("Window blur"); note: qsTr("Lets the desktop show softly through the window. KDE Plasma only."); visible: dlg.backend && dlg.backend.windowBlur; Toggle { checked: dlg.settings.windowBlur !== false; onToggled: dlg.set("windowBlur", !checked) } }
                         Line { title: qsTr("Reduce motion"); note: qsTr("Fewer animations and a still lyrics background."); Toggle { checked: !!dlg.backend && dlg.backend.reducedMotion; onToggled: dlg.backend.toggleReducedMotion() } }
@@ -263,6 +264,7 @@ Item {
                     Group {
                         Line { visible: !!dlg.backend && dlg.backend.appleSignedIn; title: qsTr("Autoplay"); note: qsTr("Similar songs keep playing when the queue ends."); Toggle { checked: !!dlg.backend && dlg.backend.autoplayEnabled; onToggled: dlg.backend.toggleAutoplay() } }
                         Line { title: qsTr("Smooth transitions"); note: qsTr("Songs fade out at the end and the next one fades in."); Toggle { checked: !!dlg.settings.smoothTransitions; onToggled: dlg.set("smoothTransitions", !checked) } }
+                        Line { title: qsTr("Full player"); Segments { options: [["cover", qsTr("Cover")], ["immersive", qsTr("Immersive")], ["vinyl", qsTr("Record")]]; value: dlg.settings.playerStyle || "cover"; onPicked: function(v) { dlg.set("playerStyle", v) } } }
                         Line { title: qsTr("Lyrics size"); Segments { options: [["small", qsTr("Small")], ["normal", qsTr("Normal")], ["large", qsTr("Large")]]; value: dlg.settings.lyricsSize || "normal"; onPicked: function(v) { dlg.set("lyricsSize", v) } } }
                     }
                     Group {
@@ -271,7 +273,8 @@ Item {
                             note: qsTr("For everything you play. Raised bands lower the rest a little, so nothing distorts.")
                             Picker {
                                 enabled: !!dlg.eq.enabled
-                                options: ["Flat", "Acoustic", "Bass Booster", "Electronic", "Hip-Hop", "Late Night", "Pop", "Rock", "Vocal Booster"]
+                                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                                options: ["Flat", "Acoustic", "Bass Booster", "Electronic", "Hip-Hop", "Late Night", "Pop", "Rock", "Vocal Booster"].map(function(n) { return [n, n] })
                                 value: dlg.eq.preset || "Flat"
                                 onPicked: function(v) { dlg.backend.applyEqPreset(v) }
                             }
@@ -472,50 +475,6 @@ Item {
         }
         Row { id: controls; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } spacing: 10 }
     }
-    // Capsules like the switch; the light part glides to the chosen one
-    component Segments: Rectangle {
-        id: seg
-        property var options: []
-        property string value: ""
-        signal picked(string value)
-        readonly property Item chosen: {
-            for (var i = 0; i < choices.count; i++) if (options[i] && options[i][0] === value) return choices.itemAt(i)
-            return null
-        }
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        implicitWidth: segRow.implicitWidth + 4; implicitHeight: 28
-        radius: 14
-        color: Theme.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.07)
-        Rectangle {
-            id: light
-            property bool settled: false // no gliding in from the left when the page opens
-            visible: seg.chosen !== null
-            x: segRow.x + (seg.chosen ? seg.chosen.x : 0); y: 2
-            width: seg.chosen ? seg.chosen.width : 0; height: 24; radius: 12
-            color: Theme.dark ? Qt.rgba(1, 1, 1, 0.24) : "#FFFFFF"
-            border.width: Theme.dark ? 0 : 1; border.color: Qt.rgba(0, 0, 0, 0.06)
-            Behavior on x { enabled: light.settled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-            Behavior on width { enabled: light.settled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-            Timer { running: seg.visible; interval: 300; onTriggered: light.settled = true }
-        }
-        Row {
-            id: segRow
-            anchors.centerIn: parent
-            Repeater {
-                id: choices
-                model: seg.options
-                Item {
-                    readonly property bool on: seg.value === modelData[0]
-                    width: segText.implicitWidth + 24; height: 24
-                    Accessible.role: Accessible.RadioButton
-                    Accessible.name: modelData[1]
-                    Accessible.checked: on
-                    Words { id: segText; anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 12; font.weight: Font.Medium; color: parent.on || segArea.containsMouse ? Theme.textPrimary : Theme.textSecondary }
-                    MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) seg.picked(modelData[0]) }
-                }
-            }
-        }
-    }
     // One band of the equalizer: colored from the middle line to where it stands
     component Band: Item {
         id: fader
@@ -541,43 +500,6 @@ Item {
             onPressed: function(m) { follow(m) }
             onPositionChanged: function(m) { if (pressed) follow(m) }
             onDoubleClicked: fader.moved(0)
-        }
-    }
-    // A list to choose from, looking like every other menu of the app
-    component Picker: Rectangle {
-        id: pick
-        property var options: []
-        property string value: ""
-        signal picked(string value)
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        implicitWidth: 148; implicitHeight: 28
-        radius: 14
-        color: pickArea.containsMouse && enabled ? Theme.popupHover : Theme.bgSurface2
-        opacity: enabled ? 1 : 0.5
-        Words { anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter } text: pick.value }
-        SfIcon { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } width: 11; height: 11; name: "chevron-updown"; strokeWidth: 2.6; color: Theme.textSecondary }
-        MouseArea { id: pickArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: list.opened ? list.close() : list.open() }
-        Popup {
-            id: list
-            y: pick.height + 4
-            width: pick.width + 24; x: -24
-            padding: 5
-            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-            enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 } }
-            exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 90 } }
-            background: Rectangle { radius: 10; color: Theme.popupBg; border.width: 1; border.color: Theme.hairlineStrong }
-            contentItem: Column {
-                Repeater {
-                    model: pick.options
-                    Rectangle {
-                        width: list.availableWidth; height: 28; radius: 6
-                        color: choice.containsMouse ? Theme.popupHover : "transparent"
-                        Words { anchors { left: parent.left; leftMargin: 9; verticalCenter: parent.verticalCenter } text: modelData; font.weight: modelData === pick.value ? Font.DemiBold : Font.Normal }
-                        Rectangle { visible: modelData === pick.value; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } width: 6; height: 6; radius: 3; color: Theme.controlTint }
-                        MouseArea { id: choice; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { list.close(); pick.picked(modelData) } }
-                    }
-                }
-            }
         }
     }
     component Field: Rectangle {

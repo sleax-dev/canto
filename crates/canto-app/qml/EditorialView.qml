@@ -17,6 +17,9 @@ SmoothFlickable {
     signal playTrackList(var list, int startIndex, bool shuffle)
     signal openTrackMenu(var track, real gx, real gy)
     signal retry()
+    property var recent: [] // earlier searches
+    signal recentPicked(string words)
+    signal recentCleared()
 
     readonly property var sections: page && page.sections ? page.sections : []
     // A page that is one single collection reads better as a grid than as one endless shelf
@@ -39,6 +42,26 @@ SmoothFlickable {
             font.family: Theme.fontDisplay; font.pixelSize: 32; font.weight: Font.Bold; font.letterSpacing: -0.6
             color: Theme.textPrimary
             elide: Text.ElideRight
+        }
+
+        ColumnLayout {
+            visible: view.recent.length > 0
+            Layout.fillWidth: true
+            spacing: 12
+            RowLayout {
+                Layout.fillWidth: true
+                SectionTitle { text: qsTr("Recent Searches") }
+                Item { Layout.fillWidth: true }
+                PillButton { plain: true; text: qsTr("Clear"); onClicked: view.recentCleared() }
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: view.recent
+                    PillButton { plain: true; height: 32; icon: "clock"; text: modelData; onClicked: view.recentPicked(modelData) }
+                }
+            }
         }
 
         // Loading and failure

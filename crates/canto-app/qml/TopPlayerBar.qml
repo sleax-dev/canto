@@ -22,6 +22,9 @@ Item {
     property bool floating: false
     property string sleepText: "" // while the sleep timer runs
     signal sleepRequested(real gx, real gy)
+    property bool songOpen: false
+    signal toggleSong()
+    signal songDropped(var song)
     readonly property bool hasTrack: !!currentTrack.title
     readonly property bool previewing: audioBadge.indexOf("Preview") === 0
 
@@ -132,6 +135,7 @@ Item {
         Item { width: 8; height: 1 }
         IconButton { visible: topBar.sleepText.length > 0; anchors.verticalCenter: parent.verticalCenter; iconSize: 16; icon: "moon"; iconColor: Theme.accent; label: topBar.sleepText; onClicked: function(gx, gy) { topBar.sleepRequested(gx, gy) } }
         ToggleButton { icon: "lyrics"; label: qsTr("Lyrics"); on: topBar.lyricsOpen; onClicked: topBar.toggleLyrics() }
+        ToggleButton { visible: topBar.width >= 820; icon: "info"; label: qsTr("About This Song"); on: topBar.songOpen; onClicked: topBar.toggleSong() }
         ToggleButton { icon: "queue"; label: qsTr("Up Next"); on: topBar.queueOpen; onClicked: topBar.toggleQueue() }
         Item { width: topBar.floating ? 6 : topBar.width < 900 ? 4 : 14; height: 1 }
 
@@ -269,6 +273,7 @@ Item {
     }
     readonly property bool isFavorite: Theme.isFavorite(currentTrack)
 
+    DropSpot { label: qsTr("Play Next"); radius: topBar.floating ? 27 : 0; onDropped: function(song) { topBar.songDropped(song) } }
     component ToggleButton: IconButton {
         property bool on: false
         anchors.verticalCenter: parent.verticalCenter

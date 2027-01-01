@@ -83,6 +83,18 @@ impl LibraryDb {
                 json TEXT NOT NULL,
                 used_at INTEGER NOT NULL
             );
+
+            -- What was listened to on this computer, for the listening summary
+            CREATE TABLE IF NOT EXISTS plays (
+                id INTEGER PRIMARY KEY,
+                at INTEGER NOT NULL,
+                ms INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL,
+                album TEXT NOT NULL,
+                track_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS plays_at ON plays (at);
             "##,
         )?;
         // Databases made before this column existed; fails harmlessly when it is there
@@ -196,6 +208,7 @@ impl LibraryDb {
                 is_explicit: row.get::<_, i32>(17)? != 0,
                 is_favorite: row.get::<_, i32>(18)? != 0,
                 palette,
+                queued: String::new(),
             })
         })?;
         let mut out = Vec::new();
@@ -316,6 +329,112 @@ impl LibraryDb {
             self.set_kv("apple_library", &serde_json::to_string(&now)?)?;
         }
         Ok(())
+    }
+
+    /// A song counts once it was heard long enough; returns the row that `add_listened` extends
+    pub fn add_play(&self, track: &Track, at: i64, ms: i64) -> Result<i64> {
+        let json = serde_json::to_string(track)?;
+        self.conn.execute(
+            "INSERT INTO plays (at, ms, title, artist, album, track_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![at, ms, track.title, track.artist, track.album, json],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn add_listened(&self, play: i64, ms: i64) -> Result<()> {
+        self.conn.execute("UPDATE plays SET ms = ms + ?2 WHERE id = ?1", params![play, ms])?;
+        Ok(())
+    }
+
+    pub fn forget_plays(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM plays", [])?;
+        Ok(())
+    }
+
+    /// The listening summary of a month ("2027-01"), a year ("2027") or of everything ("")
+    pub fn listening(&self, period: &str) -> Result<serde_json::Value> {
+        struct Row {
+            day: String,
+            ms: i64,
+            title: String,
+            artist: String,
+            album: String,
+            json: String,
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT strftime('%Y-%m-%d', at, 'unixepoch', 'localtime') AS day, ms, title, artist, album, track_json
+             FROM plays WHERE substr(day, 1, length(?1)) = ?1 ORDER BY at DESC",
+        )?;
+        let rows: Vec<Row> = stmt
+            .query_map(params![period], |r| {
+                Ok(Row {
+                    day: r.get(0)?,
+                    ms: r.get(1)?,
+                    title: r.get(2)?,
+                    artist: r.get(3)?,
+                    album: r.get(4)?,
+                    json: r.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+
+        // Most listened first; the newest row of a group stands for it
+        let top = |key: &dyn Fn(&Row) -> String, take: usize| {
+            let mut groups: HashMap<String, (usize, i64, i64)> = HashMap::new();
+            for (i, r) in rows.iter().enumerate() {
+                let g = groups.entry(key(r).to_lowercase()).or_insert((i, 0, 0));
+                g.1 += 1;
+                g.2 += r.ms;
+            }
+            let count = groups.len();
+            let mut list: Vec<_> = groups.into_values().collect();
+            list.sort_by_key(|(first, plays, ms)| (std::cmp::Reverse((*ms, *plays)), *first));
+            let out: Vec<serde_json::Value> = list
+                .into_iter()
+                .take(take)
+                .filter_map(|(first, plays, ms)| {
+                    let track: serde_json::Value = serde_json::from_str(&rows[first].json).ok()?;
+                    Some(serde_json::json!({ "track": track, "plays": plays, "minutes": ms / 60_000 }))
+                })
+                .collect();
+            (count, out)
+        };
+        let (songs, top_songs) = top(&|r| format!("{}|{}", r.title, r.artist), 25);
+        let (artists, top_artists) = top(&|r| r.artist.clone(), 12);
+        let (albums, top_albums) = top(&|r| format!("{}|{}", r.album, r.artist), 12);
+
+        // Days of a month, months of a year, years of everything
+        let width = [4, 7, 10][(period.len() + 1) / 4];
+        let mut bars: std::collections::BTreeMap<&str, i64> = Default::default();
+        for r in &rows {
+            *bars.entry(&r.day[..width]).or_default() += r.ms;
+        }
+        let bars: Vec<_> =
+            bars.into_iter().map(|(at, ms)| serde_json::json!({ "at": at, "minutes": ms / 60_000 })).collect();
+        Ok(serde_json::json!({
+            "period": period,
+            "minutes": rows.iter().map(|r| r.ms).sum::<i64>() / 60_000,
+            "plays": rows.len(),
+            "songs": songs, "artists": artists, "albums": albums,
+            "streak": self.listening_streak()?,
+            "bars": bars,
+            "topSongs": top_songs, "topArtists": top_artists, "topAlbums": top_albums,
+        }))
+    }
+
+    /// Days in a row with music, up to today or yesterday
+    fn listening_streak(&self) -> Result<i64> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT CAST(julianday('now', 'localtime', 'start of day')
+                 - julianday(at, 'unixepoch', 'localtime', 'start of day') AS INTEGER) AS ago
+             FROM plays ORDER BY ago",
+        )?;
+        let days: Vec<i64> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let first = days.first().copied().unwrap_or(2);
+        if first > 1 {
+            return Ok(0);
+        }
+        Ok(days.iter().zip(first..).take_while(|(day, want)| *day == want).count() as i64)
     }
 
     pub fn delete_tracks(&self, ids: &[String]) -> Result<()> {
@@ -558,6 +677,32 @@ mod tests {
             "palette": ["#000000", "#000000", "#000000", "#000000"]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn listening_summary_counts_what_was_heard() {
+        let db = LibraryDb { conn: Connection::open_in_memory().unwrap(), cache_dir: PathBuf::new() };
+        db.init_schema().unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let (mut a, mut b) = (song("am_1", "1"), song("am_2", "2"));
+        (a.title, a.artist) = ("A".into(), "X".into());
+        (b.title, b.artist) = ("B".into(), "Y".into());
+        let play = db.add_play(&a, now, 60_000).unwrap();
+        db.add_listened(play, 120_000).unwrap();
+        db.add_play(&b, now - 86_400, 60_000).unwrap();
+        db.add_play(&b, now - 86_400, 60_000).unwrap();
+        db.add_play(&b, now - 3 * 86_400, 30_000).unwrap();
+        let all = db.listening("").unwrap();
+        assert_eq!(
+            (all["minutes"].as_i64(), all["plays"].as_i64(), all["songs"].as_i64()),
+            (Some(5), Some(4), Some(2))
+        );
+        assert_eq!(all["topSongs"][0]["track"]["title"], "A", "three minutes beat two and a half");
+        assert_eq!(all["topArtists"][1]["plays"], 3);
+        assert_eq!(all["streak"], 2);
+        assert_eq!(db.listening("1999").unwrap()["plays"], 0);
+        db.forget_plays().unwrap();
+        assert_eq!(db.listening("").unwrap()["plays"], 0);
     }
 
     #[test]

@@ -64,6 +64,8 @@ The AppImage updates itself. Turn that off, or check by hand, in **Settings > Ab
 
 - **Your library, in sync.** Songs, playlists and favorites come from your account, and what you change in Canto is saved there: names, order, folders, songs you add or delete.
 - **Local music.** FLAC, ALAC, WAV, AIFF, MP3, AAC, Ogg and Opus, with tag editing. Drop files on the window to keep them in your offline folder.
+- **A player worth looking at.** Full screen with the cover, a cover that melts into the window, or a turning record, beside synced lyrics.
+- **Your listening.** Minutes, songs, artists and albums by month and year, counted on your computer only.
 - **Your way.** 10 band equalizer, sleep timer, smooth transitions, your own shortcuts and highlight color, the player at the top or the bottom.
 - **Keeps playing.** Close the window and the music goes on from the system tray. Canto remembers the song, the second and the queue.
 - **Part of your desktop.** Media keys and MPRIS, window blur on KDE Plasma, start at login, mini player.
@@ -91,7 +93,7 @@ The AppImage updates itself. Turn that off, or check by hand, in **Settings > Ab
 ## Privacy
 
 - You sign in on Apple's own page. Canto never sees your password, only the token Apple issues for your library.
-- The token, your settings and the library are stored on your computer, in `~/.local/share/canto`.
+- The token, your settings, your listening history and the library are stored on your computer, in `~/.local/share/canto`.
 - Canto talks to Apple, and to LRCLIB when Apple has no lyrics. GitHub is asked for updates once a day. Discord, ListenBrainz and Last.fm only when you use them.
 - No telemetry, no analytics, no account with us.
 
