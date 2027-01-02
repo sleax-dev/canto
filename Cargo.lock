@@ -206,7 +206,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "canto-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "canto-apple",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "canto-apple"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "canto-audio"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "cpal",
@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "canto-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "directories",
