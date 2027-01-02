@@ -4,9 +4,17 @@
 
 **Better**
 
-- Made for upright screens too: in the full player the lyrics and the queue go below the cover instead of beside it
+- Made for upright screens too: the full player is one column there. Lyrics or the queue take the middle, the cover moves above them and the controls stay below, all larger and in line
+- The volume follows the ear: the beginning of the line is a whisper, its middle sounds half as loud. Your loudness stays what it was; the line only stands elsewhere
+- The level is shown in numbers while it changes, the speaker shows how loud it is, and in narrow windows the line comes out under the pointer
+- Volume by keys (Ctrl+Up, Ctrl+Down, M for silence), by wheel or touchpad over the speaker, and from the media controls of the Linux desktop
 - The lyrics and queue panel makes room for itself in narrow windows instead of covering the page and the player
 - Without a frame around the cover, the corner buttons no longer touch the shuffle button
+
+**Fixed**
+
+- Switching the sound back on returns to your level instead of a loud 85 %
+- A speaker that looked silent could still play very quietly
 
 ## 0.2.1
 

@@ -122,6 +122,7 @@ fn main() {
                 "qml/SongArea.qml",
                 "qml/DropSpot.qml",
                 "qml/Vinyl.qml",
+                "qml/VolumeControl.qml",
                 "qml/CoverViewer.qml",
                 "qml/ReplayView.qml",
                 "qml/DragSort.qml",

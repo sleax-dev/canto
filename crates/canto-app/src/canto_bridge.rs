@@ -12,6 +12,7 @@ pub mod qobject {
         #[qproperty(i64, position_ms, cxx_name = "positionMs")]
         #[qproperty(i64, duration_ms, cxx_name = "durationMs")]
         #[qproperty(f64, volume)]
+        #[qproperty(f64, gain)]
         #[qproperty(bool, shuffle_enabled, cxx_name = "shuffleEnabled")]
         #[qproperty(bool, autoplay_enabled, cxx_name = "autoplayEnabled")]
         #[qproperty(i32, repeat_mode, cxx_name = "repeatMode")]
@@ -136,6 +137,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setVolumeLevel"]
         fn set_volume_level(self: Pin<&mut Self>, value: f64);
+
+        #[qinvokable]
+        #[cxx_name = "toggleMute"]
+        fn toggle_mute(self: Pin<&mut Self>);
 
         #[qinvokable]
         #[cxx_name = "toggleShuffle"]
@@ -433,9 +438,9 @@ use canto_apple::{
 };
 use canto_audio::LocalAudioEngine;
 use canto_core::{
-    copy_music_into, default_smart_playlists, file_path, scan_music_directory, write_track_tags, Album, AppSettings,
-    AppleSession, ArtistDetail, CatalogCharts, EqState, HomeShelf, LibraryDb, LyricsResult, PinnedItem, PlayerPrefs,
-    Playlist, PlaylistFolder, SmartPlaylist, Track, TrackMetadataPatch, TrackSource,
+    copy_music_into, default_smart_playlists, file_path, gain_of, level_of, scan_music_directory, write_track_tags,
+    Album, AppSettings, AppleSession, ArtistDetail, CatalogCharts, EqState, HomeShelf, LibraryDb, LyricsResult,
+    PinnedItem, PlayerPrefs, Playlist, PlaylistFolder, SmartPlaylist, Track, TrackMetadataPatch, TrackSource,
 };
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -755,7 +760,12 @@ pub struct CantoBackendRust {
     is_playing: bool,
     position_ms: i64,
     duration_ms: i64,
+    /// Where the volume line stands, 0 to 1
     volume: f64,
+    /// What that makes of the sound's amplitude
+    gain: f64,
+    /// The level to come back to from silence
+    unmute_to: f64,
     shuffle_enabled: bool,
     autoplay_enabled: bool,
     repeat_mode: i32,
@@ -872,7 +882,7 @@ impl Default for CantoBackendRust {
     fn default() -> Self {
         let (bg_tx, bg_rx) = mpsc::channel();
         let (media_tx, media_rx) = mpsc::channel();
-        let media_bridge = OsMediaBridge::new(media_tx);
+        let mut media_bridge = OsMediaBridge::new(media_tx);
         let db = LibraryDb::open_default().ok();
         let audio = LocalAudioEngine::new();
 
@@ -885,6 +895,7 @@ impl Default for CantoBackendRust {
         let settings = db.as_ref().map(|d| d.load_settings()).unwrap_or_default();
         let prefs = db.as_ref().map(|d| d.load_player_prefs()).unwrap_or_default();
         audio.set_volume(prefs.volume as f32);
+        media_bridge.update_volume(level_of(prefs.volume));
         let discord_rpc = DiscordRpcBridge::new(settings.discord_rpc_enabled);
 
         audio.set_eq_enabled(eq_state.enabled);
@@ -997,7 +1008,9 @@ impl Default for CantoBackendRust {
             is_playing: false,
             position_ms: last_position,
             duration_ms: last_dur_ms,
-            volume: prefs.volume,
+            volume: level_of(prefs.volume),
+            gain: prefs.volume,
+            unmute_to: prefs.unmute_to,
             shuffle_enabled: prefs.shuffle,
             autoplay_enabled: prefs.autoplay,
             repeat_mode: prefs.repeat,

@@ -5,7 +5,8 @@ use super::*;
 impl qobject::CantoBackend {
     pub(super) fn save_prefs(self: Pin<&mut Self>) {
         let prefs = PlayerPrefs {
-            volume: *self.as_ref().volume(),
+            volume: *self.as_ref().gain(),
+            unmute_to: self.rust().unmute_to,
             shuffle: *self.as_ref().shuffle_enabled(),
             autoplay: *self.as_ref().autoplay_enabled(),
             repeat: *self.as_ref().repeat_mode(),

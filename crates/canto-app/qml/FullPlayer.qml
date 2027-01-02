@@ -22,7 +22,8 @@ Item {
     property bool showLyrics: true
     property bool showQueue: false
     readonly property bool sideVisible: showLyrics || showQueue
-    // A screen turned on its side: the words go below the cover instead of beside it
+    // A screen turned on its side: one column. Words or the queue take the middle, the cover
+    // becomes small above them and the controls stay below
     readonly property bool upright: height > width * 1.25
     readonly property color soft: Qt.rgba(1, 1, 1, 0.14)
     readonly property var pal: currentTrack.palette || ["#3A3A40", "#26262B", "#55555E", "#17171A"]
@@ -34,6 +35,7 @@ Item {
     signal nextTrack()
     signal seekTo(real ms)
     signal volumeChangedByUser(real v)
+    signal toggleMute()
     signal toggleFavorite()
     signal toggleShuffle()
     signal cycleRepeat()
@@ -126,7 +128,7 @@ Item {
         visible: opacity > 0.01
         opacity: overlay.immersive && overlay.open ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.InOutQuad } }
-        height: leftPane.height
+        height: overlay.upright ? player.mix(Math.min(player.titleTop + 60, width * 1.5), player.banner) : parent.height
         width: overlay.sideVisible && !overlay.upright ? parent.width * 0.60 : parent.width
         Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
         Image {
@@ -159,18 +161,19 @@ Item {
         anchors { right: parent.right; top: parent.top; margins: 16 }
         width: 196
         spacing: 6
-        CapsuleButton { icon: "volume-mute"; label: qsTr("Mute"); onClicked: overlay.volumeChangedByUser(0) }
-        Scrubber {
+        WheelHandler { target: null; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; onWheel: function(ev) { level.scroll(ev) } }
+        VolumeControl {
+            id: level
             anchors.verticalCenter: parent.verticalCenter
-            width: 104; height: 16
+            volume: overlay.volume
+            length: 112
+            buttonHeight: 28
             thickness: 5
-            label: qsTr("Volume")
-            value: overlay.volume
-            track: Qt.rgba(1, 1, 1, 0.26); fill: "#FFFFFF"
-            onMoved: function(v) { overlay.volumeChangedByUser(v) }
+            iconColor: "#FFFFFF"; fill: "#FFFFFF"; track: Qt.rgba(1, 1, 1, 0.26)
+            onChanged: function(v) { overlay.volumeChangedByUser(v) }
+            onMuteToggled: overlay.toggleMute()
         }
         CapsuleButton { icon: "volume"; label: qsTr("Maximum volume"); onClicked: overlay.volumeChangedByUser(1) }
-        WheelHandler { target: null; onWheel: function(ev) { overlay.volumeChangedByUser(Math.max(0, Math.min(1, overlay.volume + (ev.angleDelta.y > 0 ? 0.05 : -0.05)))) } }
     }
     Capsule {
         anchors { right: parent.right; bottom: parent.bottom; margins: 16 }
@@ -193,24 +196,36 @@ Item {
     Item {
         id: leftPane
         width: overlay.sideVisible && !overlay.upright ? parent.width * 0.46 : parent.width
-        height: !overlay.sideVisible || !overlay.upright ? parent.height : overlay.immersive ? parent.height * 0.5 : player.height + 110
+        height: parent.height
         Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: !overlay.reducedMotion && overlay.upright; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
 
-        Column {
+        Item {
             id: player
+            // 0: large cover, 1: small cover above the words (upright only)
+            property real small: overlay.upright && overlay.sideVisible ? 1 : 0
+            Behavior on small { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+            function mix(large, small) { return large + (small - large) * player.small }
+            // Text and buttons grow with the column
+            readonly property real k: overlay.upright ? Math.max(1, Math.min(1.9, width / 480)) : 1
+            readonly property real below: 18 * k + titleRow.height + 10 * k + times.height + progress.height + 12 * k + keys.height
             // Cover size follows both window directions, so the controls never run off the bottom
-            readonly property real cover: Math.max(180, overlay.upright ? Math.min(overlay.width * 0.66, overlay.height * (overlay.sideVisible ? 0.30 : 0.36), 640)
-                                                                     : Math.min(leftPane.width * 0.66, overlay.height - 300, 460))
+            readonly property real cover: overlay.upright ? Math.min(width, overlay.height - below - 150) : width
+            readonly property real thumb: 76 * k
+            readonly property real banner: overlay.height * 0.38
+            readonly property real floor: height - (overlay.upright ? 78 : 62) // above the corner buttons
+            readonly property real start: overlay.immersive ? floor - below : (height - cover - below) / 2
+            readonly property real titleTop: (overlay.immersive ? start : start + cover) + 18 * k
+
+            width: overlay.upright ? Math.min(overlay.width * 0.84, overlay.height * 0.62, 1000) : Math.max(180, Math.min(leftPane.width * 0.66, overlay.height - 300, 460))
+            height: parent.height
             anchors.horizontalCenter: parent.horizontalCenter
-            // Without edges it rests at the bottom, above the corner buttons
-            y: overlay.immersive ? leftPane.height - height - (overlay.sideVisible && overlay.upright ? 20 : 62) : (leftPane.height - height) / 2
-            width: cover
-            spacing: 0
 
             Vinyl {
+                id: record
                 visible: overlay.look === "vinyl"
-                width: player.cover * 0.94
+                x: player.mix((player.width - width) / 2, 0)
+                y: player.mix(player.start, 78)
+                width: player.mix(player.cover * 0.94, player.thumb)
                 cover: overlay.currentTrack.artworkUrl || ""
                 playing: overlay.isPlaying && overlay.open
                 still: overlay.reducedMotion
@@ -218,7 +233,9 @@ Item {
             }
             Item {
                 visible: overlay.look === "cover" || (overlay.look === "immersive" && !overlay.immersive)
-                width: player.cover; height: width
+                x: player.mix((player.width - width) / 2, 0)
+                y: player.mix(player.start, 78)
+                width: player.mix(player.cover, player.thumb); height: width
                 scale: overlay.isPlaying ? 1.0 : 0.94
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
                 ShaderEffect {
@@ -236,40 +253,40 @@ Item {
                 RoundedImage { anchors.fill: parent; radius: 10; source: overlay.currentTrack.artworkUrl || "" }
             }
 
-            Item { width: 1; height: 18 }
-
             RowLayout {
-                width: parent.width
-                spacing: 8
+                id: titleRow
+                x: player.mix(0, overlay.immersive ? 0 : player.thumb + 16 * player.k)
+                y: player.mix(player.titleTop, overlay.immersive ? player.banner - height : 78 + (player.thumb - height) / 2)
+                width: parent.width - x
+                spacing: 8 * player.k
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
-                    Text { Layout.fillWidth: true; text: overlay.currentTrack.title || qsTr("Nothing is playing"); font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold; color: "#FFFFFF"; elide: Text.ElideRight }
-                    TrackLine { Layout.fillWidth: true; track: overlay.currentTrack; pixelSize: 14; color: Qt.rgba(1, 1, 1, 0.68) }
+                    Text { Layout.fillWidth: true; text: overlay.currentTrack.title || qsTr("Nothing is playing"); font.family: Theme.fontFamily; font.pixelSize: Math.round(15 * player.k); font.weight: Font.DemiBold; color: "#FFFFFF"; elide: Text.ElideRight }
+                    TrackLine { Layout.fillWidth: true; track: overlay.currentTrack; pixelSize: Math.round(14 * player.k); color: Qt.rgba(1, 1, 1, 0.68) }
                 }
                 IconButton {
                     readonly property bool on: Theme.isFavorite(overlay.currentTrack)
                     enabled: !!overlay.currentTrack.id
-                    Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                    Layout.preferredWidth: 28 * player.k; Layout.preferredHeight: 28 * player.k
                     icon: on ? "star-fill" : "star"; label: qsTr("Favorite")
-                    iconSize: 15; iconColor: "#FFFFFF"; fill: overlay.soft; hoverFill: Qt.rgba(1, 1, 1, 0.24)
+                    iconSize: 15 * player.k; iconColor: "#FFFFFF"; fill: overlay.soft; hoverFill: Qt.rgba(1, 1, 1, 0.24)
                     onClicked: overlay.toggleFavorite()
                 }
                 IconButton {
                     enabled: !!overlay.currentTrack.id
-                    Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                    Layout.preferredWidth: 28 * player.k; Layout.preferredHeight: 28 * player.k
                     icon: "more"; label: qsTr("More")
-                    iconSize: 16; iconColor: "#FFFFFF"; fill: overlay.soft; hoverFill: Qt.rgba(1, 1, 1, 0.24)
+                    iconSize: 16 * player.k; iconColor: "#FFFFFF"; fill: overlay.soft; hoverFill: Qt.rgba(1, 1, 1, 0.24)
                     onClicked: function(gx, gy) { overlay.openTrackMenu(overlay.currentTrack, gx, gy) }
                 }
             }
 
-            Item { width: 1; height: 10 }
-
             Scrubber {
                 id: progress
+                y: times.y - height
                 width: parent.width
-                thickness: 5
+                thickness: 5 * player.k
                 live: false
                 label: qsTr("Progress")
                 value: overlay.durationMs > 0 ? overlay.positionMs / overlay.durationMs : 0
@@ -277,7 +294,9 @@ Item {
                 onMoved: function(v) { if (overlay.durationMs > 0) overlay.seekTo(v * overlay.durationMs) }
             }
             Item {
-                width: parent.width; height: 16
+                id: times
+                y: keys.y - 12 * player.k - height
+                width: parent.width; height: 16 * player.k
                 Text { anchors.left: parent.left; text: Theme.formatTime(overlay.durationMs * progress.shown); font: remaining.font; color: Qt.rgba(1, 1, 1, 0.55) }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -285,22 +304,22 @@ Item {
                     text: overlay.previewing ? qsTr("Preview") : overlay.currentTrack.source === "local" ? overlay.currentTrack.qualityBadge || "" : ""
                     font: remaining.font; color: Qt.rgba(1, 1, 1, 0.55)
                 }
-                Text { id: remaining; anchors.right: parent.right; text: "-" + Theme.formatTime(overlay.durationMs * (1 - progress.shown)); font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium; font.features: ({ "tnum": 1 }); color: Qt.rgba(1, 1, 1, 0.55) }
+                Text { id: remaining; anchors.right: parent.right; text: "-" + Theme.formatTime(overlay.durationMs * (1 - progress.shown)); font.family: Theme.fontFamily; font.pixelSize: Math.round(11 * player.k); font.weight: Font.Medium; font.features: ({ "tnum": 1 }); color: Qt.rgba(1, 1, 1, 0.55) }
             }
 
-            Item { width: 1; height: 12 }
-
             RowLayout {
+                id: keys
+                y: player.mix(player.titleTop - 18 * player.k + player.below, player.floor) - height
                 width: parent.width
-                IconButton { icon: "shuffle"; label: qsTr("Shuffle"); iconSize: 16; iconColor: "#FFFFFF"; fill: overlay.shuffleEnabled ? Qt.rgba(1, 1, 1, 0.28) : "transparent"; hoverFill: overlay.soft; onClicked: overlay.toggleShuffle() }
+                IconButton { Layout.preferredWidth: implicitWidth * player.k; Layout.preferredHeight: implicitHeight * player.k; icon: "shuffle"; label: qsTr("Shuffle"); iconSize: 16 * player.k; iconColor: "#FFFFFF"; fill: overlay.shuffleEnabled ? Qt.rgba(1, 1, 1, 0.28) : "transparent"; hoverFill: overlay.soft; onClicked: overlay.toggleShuffle() }
                 Item { Layout.fillWidth: true }
-                IconButton { Layout.preferredWidth: 46; Layout.preferredHeight: 46; icon: "prev"; label: qsTr("Previous"); iconSize: 28; iconColor: "#FFFFFF"; hoverFill: overlay.soft; onClicked: overlay.previousTrack() }
-                Item { Layout.preferredWidth: player.cover * 0.05 }
-                IconButton { Layout.preferredWidth: 54; Layout.preferredHeight: 54; icon: overlay.isPlaying ? "pause" : "play"; label: overlay.isPlaying ? qsTr("Pause") : qsTr("Play"); iconSize: 34; iconColor: "#FFFFFF"; hoverFill: overlay.soft; onClicked: overlay.togglePlayPause() }
-                Item { Layout.preferredWidth: player.cover * 0.05 }
-                IconButton { Layout.preferredWidth: 46; Layout.preferredHeight: 46; icon: "next"; label: qsTr("Next"); iconSize: 28; iconColor: "#FFFFFF"; hoverFill: overlay.soft; onClicked: overlay.nextTrack() }
+                IconButton { Layout.preferredWidth: 46 * player.k; Layout.preferredHeight: 46 * player.k; icon: "prev"; label: qsTr("Previous"); iconSize: 28 * player.k; iconColor: "#FFFFFF"; hoverFill: overlay.soft; onClicked: overlay.previousTrack() }
+                Item { Layout.preferredWidth: player.width * 0.05 }
+                IconButton { Layout.preferredWidth: 54 * player.k; Layout.preferredHeight: 54 * player.k; icon: overlay.isPlaying ? "pause" : "play"; label: overlay.isPlaying ? qsTr("Pause") : qsTr("Play"); iconSize: 34 * player.k; iconColor: "#FFFFFF"; hoverFill: overlay.soft; onClicked: overlay.togglePlayPause() }
+                Item { Layout.preferredWidth: player.width * 0.05 }
+                IconButton { Layout.preferredWidth: 46 * player.k; Layout.preferredHeight: 46 * player.k; icon: "next"; label: qsTr("Next"); iconSize: 28 * player.k; iconColor: "#FFFFFF"; hoverFill: overlay.soft; onClicked: overlay.nextTrack() }
                 Item { Layout.fillWidth: true }
-                IconButton { icon: overlay.repeatMode === 2 ? "repeat-one" : "repeat"; label: qsTr("Repeat"); iconSize: 16; iconColor: "#FFFFFF"; fill: overlay.repeatMode > 0 ? Qt.rgba(1, 1, 1, 0.28) : "transparent"; hoverFill: overlay.soft; onClicked: overlay.cycleRepeat() }
+                IconButton { Layout.preferredWidth: implicitWidth * player.k; Layout.preferredHeight: implicitHeight * player.k; icon: overlay.repeatMode === 2 ? "repeat-one" : "repeat"; label: qsTr("Repeat"); iconSize: 16 * player.k; iconColor: "#FFFFFF"; fill: overlay.repeatMode > 0 ? Qt.rgba(1, 1, 1, 0.28) : "transparent"; hoverFill: overlay.soft; onClicked: overlay.cycleRepeat() }
             }
         }
     }
@@ -308,17 +327,18 @@ Item {
     // ---- lyrics / queue
     Item {
         id: sidePane
-        x: overlay.upright ? parent.width * 0.08 : leftPane.width
-        y: overlay.upright ? leftPane.height : 0
-        width: Math.max(0, parent.width * (overlay.upright ? 0.92 : 0.95) - x)
-        height: Math.max(0, parent.height - y)
+        // Upright, its words start where the title and the controls start
+        x: overlay.upright ? player.x - 14 : leftPane.width
+        y: !overlay.upright ? 0 : overlay.immersive ? player.banner + 20 * player.k : 78 + player.thumb + 20 * player.k
+        width: overlay.upright ? player.width + 28 : Math.max(0, parent.width * 0.95 - x)
+        height: overlay.upright ? Math.max(0, player.floor - keys.height - times.height - progress.height - 32 * player.k - y) : parent.height
         opacity: overlay.sideVisible ? 1 : 0
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: 240 } }
 
         LyricsView {
             // Clear of the corner buttons, so no line runs under them
-            anchors { fill: parent; topMargin: overlay.upright ? 10 : 58; bottomMargin: 58 }
+            anchors { fill: parent; topMargin: overlay.upright ? 0 : 58; bottomMargin: overlay.upright ? 0 : 58 }
             visible: overlay.showLyrics
             active: overlay.open && overlay.showLyrics
             lyrics: overlay.lyricsData
@@ -327,13 +347,15 @@ Item {
             hasTrack: !!overlay.currentTrack.title
             reducedMotion: overlay.reducedMotion
             timingValid: !overlay.previewing
-            fontPx: Math.round(Theme.lyricsScale * Math.max(24, Math.min(46, overlay.width * (overlay.upright ? 0.036 : 0.030))))
+            fontPx: Math.round(Theme.lyricsScale * Math.max(24, overlay.upright ? Math.min(52, player.width * 0.052) : Math.min(46, overlay.width * 0.030)))
             sidePadding: 14
-            anchor: overlay.upright ? 0.10 : 0.22
+            anchor: 0.22
             onSeekTo: function(ms) { overlay.seekTo(ms) }
         }
         QueueList {
-            anchors { fill: parent; topMargin: overlay.upright ? 10 : 56; bottomMargin: 56 }
+            y: overlay.upright ? 0 : 56
+            width: parent.width / scale; height: (parent.height - 2 * y) / scale
+            scale: player.k; transformOrigin: Item.TopLeft
             visible: overlay.showQueue
             textColor: "#FFFFFF"
             current: overlay.currentTrack

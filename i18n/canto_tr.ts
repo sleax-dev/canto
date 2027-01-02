@@ -618,14 +618,6 @@
             <translation>Mini oynatıcı</translation>
         </message>
         <message>
-            <source>Mute</source>
-            <translation>Sesi kapat</translation>
-        </message>
-        <message>
-            <source>Volume</source>
-            <translation>Ses</translation>
-        </message>
-        <message>
             <source>Maximum volume</source>
             <translation>Sesi aç</translation>
         </message>
@@ -1059,7 +1051,7 @@
         </message>
         <message>
             <source>Add to Queue</source>
-            <translation>Sıranın Sonuna Ekle</translation>
+            <translation>Sıraya Ekle</translation>
         </message>
         <message>
             <source>Remove from Favorites</source>
@@ -1176,6 +1168,18 @@
         <message>
             <source>Previous song</source>
             <translation>Önceki şarkı</translation>
+        </message>
+        <message>
+            <source>Louder</source>
+            <translation>Sesi artır</translation>
+        </message>
+        <message>
+            <source>Quieter</source>
+            <translation>Sesi azalt</translation>
+        </message>
+        <message>
+            <source>Mute or unmute</source>
+            <translation>Sesi kapat / aç</translation>
         </message>
         <message>
             <source>Back (also a side button of the mouse)</source>
@@ -1387,7 +1391,7 @@
         </message>
         <message>
             <source>Get WebView2</source>
-            <translation>WebView2'yi AlAdd to Queue|Sıraya Ekle</translation>
+            <translation>WebView2'yi Al</translation>
         </message>
         <message>
             <source>Later</source>
@@ -2192,7 +2196,7 @@
         <name>SidePanel</name>
         <message>
             <source>Add to Queue</source>
-            <translation>Sıranın Sonuna Ekle</translation>
+            <translation>Sıraya Ekle</translation>
         </message>
     </context>
     <context>
@@ -2487,14 +2491,6 @@
             <translation>Tekrarla</translation>
         </message>
         <message>
-            <source>Mute or unmute</source>
-            <translation>Sesi kapat / aç</translation>
-        </message>
-        <message>
-            <source>Volume</source>
-            <translation>Ses</translation>
-        </message>
-        <message>
             <source>Lyrics</source>
             <translation>Sözler</translation>
         </message>
@@ -2575,6 +2571,21 @@
         <message>
             <source>Quit Canto</source>
             <translation>Canto'dan çık</translation>
+        </message>
+    </context>
+    <context>
+        <name>VolumeControl</name>
+        <message>
+            <source>Mute</source>
+            <translation>Sesi kapat</translation>
+        </message>
+        <message>
+            <source>Unmute</source>
+            <translation>Sesi aç</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>Ses</translation>
         </message>
     </context>
 </TS>

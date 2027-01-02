@@ -465,12 +465,16 @@ fn open_output_stream(
     };
 
     let channels = config.channels as usize;
+    // The volume glides to its new value within about 15 ms; a jump would crackle
+    let glide = 1.0 - (-1.0 / (0.005 * chosen_sr as f32)).exp();
+    let mut vol = f32::from_bits(volume_bits.load(Ordering::Relaxed));
     let stream = device.build_output_stream(
         &config,
         move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
             let playing = is_playing.load(Ordering::Relaxed);
-            let vol = f32::from_bits(volume_bits.load(Ordering::Relaxed));
+            let target = f32::from_bits(volume_bits.load(Ordering::Relaxed));
             if !playing {
+                vol = target;
                 for s in data.iter_mut() {
                     *s = 0.0;
                 }
@@ -481,6 +485,7 @@ fn open_output_stream(
                     let raw_l = r.samples.pop_front().unwrap_or(0.0);
                     let raw_r = r.samples.pop_front().unwrap_or(0.0);
                     let (eq_l, eq_r) = r.eq.process_stereo(raw_l, raw_r);
+                    vol = if (target - vol).abs() < 1e-5 { target } else { vol + (target - vol) * glide };
                     if !frame.is_empty() {
                         frame[0] = eq_l * vol;
                     }

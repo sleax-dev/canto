@@ -38,6 +38,7 @@ impl qobject::CantoBackend {
                 }
                 OsMediaAction::Next => self.as_mut().next_track(),
                 OsMediaAction::Previous => self.as_mut().previous_track(),
+                OsMediaAction::Volume(level) => self.as_mut().set_volume_level(level),
             }
         }
 

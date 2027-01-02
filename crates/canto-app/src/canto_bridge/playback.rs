@@ -576,11 +576,21 @@ impl qobject::CantoBackend {
     }
 
     pub fn set_volume_level(mut self: Pin<&mut Self>, value: f64) {
-        let v = value.clamp(0.0, 1.0);
-        self.rust().audio.set_volume(v as f32);
-        self.as_mut().set_volume(v);
+        let level = (value.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        if level > 0.0 {
+            self.as_mut().rust_mut().unmute_to = level;
+        }
+        self.as_mut().set_volume(level);
+        // The interface answers with set_output_level, which knows about fades
+        self.as_mut().set_gain(gain_of(level));
+        self.as_mut().rust_mut().media_bridge.update_volume(level);
         // Dragging calls this on every pixel; poll_tick writes once the value rests
         self.as_mut().rust_mut().volume_changed = Some(std::time::Instant::now());
+    }
+
+    pub fn toggle_mute(self: Pin<&mut Self>) {
+        let level = if *self.as_ref().volume() > 0.0 { 0.0 } else { self.rust().unmute_to };
+        self.set_volume_level(level);
     }
 
     pub fn toggle_shuffle(mut self: Pin<&mut Self>) {

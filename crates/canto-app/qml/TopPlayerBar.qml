@@ -114,23 +114,14 @@ Item {
         anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
         spacing: 2
 
-        IconButton {
+        VolumeControl {
             anchors.verticalCenter: parent.verticalCenter
-            iconSize: 17
-            icon: topBar.volume <= 0.01 ? "volume-mute" : "volume"; label: qsTr("Mute or unmute")
-            onClicked: topBar.toggleMute()
-            WheelHandler { onWheel: function(ev) { topBar.nudgeVolume(ev) } }
-        }
-        Scrubber {
-            visible: topBar.width >= 760
-            anchors.verticalCenter: parent.verticalCenter
-            width: topBar.width >= 960 ? 90 : 64
-            height: 22
-            label: qsTr("Volume")
-            value: topBar.volume
-            fill: Theme.textSecondary
-            onMoved: function(v) { topBar.volumeChangedByUser(v) }
-            WheelHandler { onWheel: function(ev) { topBar.nudgeVolume(ev) } }
+            volume: topBar.volume
+            tucked: topBar.width < 760
+            length: topBar.width >= 960 ? 90 : 64
+            hintAbove: topBar.floating
+            onChanged: function(v) { topBar.volumeChangedByUser(v) }
+            onMuteToggled: topBar.toggleMute()
         }
         Item { width: 8; height: 1 }
         IconButton { visible: topBar.sleepText.length > 0; anchors.verticalCenter: parent.verticalCenter; iconSize: 16; icon: "moon"; iconColor: Theme.accent; label: topBar.sleepText; onClicked: function(gx, gy) { topBar.sleepRequested(gx, gy) } }
@@ -142,10 +133,6 @@ Item {
         CaptionButton { visible: !topBar.floating; icon: "minimize"; label: qsTr("Minimize"); onClicked: topBar.windowMinimizeRequested() }
         CaptionButton { visible: !topBar.floating; icon: topBar.isMaximized ? "restore" : "maximize"; label: qsTr("Maximize"); onClicked: topBar.windowMaximizeRequested() }
         CaptionButton { visible: !topBar.floating; icon: "close"; label: qsTr("Close"); danger: true; onClicked: topBar.windowCloseRequested() }
-    }
-
-    function nudgeVolume(ev) {
-        topBar.volumeChangedByUser(Math.max(0, Math.min(1, topBar.volume + (ev.angleDelta.y > 0 ? 0.05 : -0.05))))
     }
 
     Rectangle {

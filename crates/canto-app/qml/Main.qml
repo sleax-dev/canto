@@ -172,9 +172,8 @@ ApplicationWindow {
         if (!appSettings.smoothTransitions || len < 20000) return 1
         return Math.min(1, (backend.positionMs + 150) / 1200, Math.max(0, len - backend.positionMs) / 3500)
     }
-    readonly property real loudness: backend.volume * songFade * (sleepAt > 0 ? Math.min(1, sleepLeft / 20000) : 1)
+    readonly property real loudness: backend.gain * songFade * (sleepAt > 0 ? Math.min(1, sleepLeft / 20000) : 1)
     onLoudnessChanged: backend.setOutputLevel(loudness)
-    property real lastAudibleVolume: 0.85
 
     onPlayerOpenChanged: if (playerOpen) backend.ensureLyrics()
     onSidePanelChanged: if (sidePanel === "lyrics") backend.ensureLyrics()
@@ -695,6 +694,9 @@ ApplicationWindow {
         { id: "play", keys: "Space", label: qsTr("Play or pause") },
         { id: "next", keys: "Ctrl+Right", label: qsTr("Next song") },
         { id: "previous", keys: "Ctrl+Left", label: qsTr("Previous song") },
+        { id: "louder", keys: "Ctrl+Up", label: qsTr("Louder") },
+        { id: "quieter", keys: "Ctrl+Down", label: qsTr("Quieter") },
+        { id: "mute", keys: "M", label: qsTr("Mute or unmute") },
         { id: "back", keys: "Alt+Left", label: qsTr("Back (also a side button of the mouse)") },
         { id: "forward", keys: "Alt+Right", label: qsTr("Forward (also a side button of the mouse)") },
         { id: "search", keys: "Ctrl+F", label: qsTr("Search") },
@@ -708,12 +710,15 @@ ApplicationWindow {
         if (settingsDialog.capturing) return false
         if (typing && (["play", "next", "previous"].indexOf(id) >= 0 || !/Ctrl|Alt|Meta|^F\d/.test(keys))) return false
         if (id === "settings") return settingsOpen || free
-        return free && (!playerOpen || ["play", "next", "previous", "fullPlayer", "info"].indexOf(id) >= 0)
+        return free && (!playerOpen || ["play", "next", "previous", "louder", "quieter", "mute", "fullPlayer", "info"].indexOf(id) >= 0)
     }
     function runShortcut(id) {
         if (id === "play") backend.togglePlayPause()
         else if (id === "next") backend.nextTrack()
         else if (id === "previous") backend.previousTrack()
+        else if (id === "louder") backend.setVolumeLevel(backend.volume + 0.05)
+        else if (id === "quieter") backend.setVolumeLevel(backend.volume - 0.05)
+        else if (id === "mute") backend.toggleMute()
         else if (id === "back") goBack()
         else if (id === "forward") goForward()
         else if (id === "search") sidebar.focusSearch()
@@ -728,6 +733,7 @@ ApplicationWindow {
         Shortcut {
             sequence: settingsDialog.keysOf(modelData)
             enabled: win.shortcutUsable(modelData.id, sequence)
+            autoRepeat: modelData.id !== "mute"
             onActivated: win.runShortcut(modelData.id)
         }
     }
@@ -1159,17 +1165,14 @@ ApplicationWindow {
             onToggleSong: win.togglePanel("song")
             onSongDropped: function(song) { backend.playNext(song.id) }
             onSleepRequested: function(gx, gy) { win.openSleepMenu(gx, gy) }
-            onToggleMute: backend.setVolumeLevel(backend.volume > 0.01 ? 0.0 : win.lastAudibleVolume)
+            onToggleMute: backend.toggleMute()
             isMaximized: win.visibility === Window.Maximized
 
             onTogglePlayPause: backend.togglePlayPause()
             onPreviousTrack: backend.previousTrack()
             onNextTrack: backend.nextTrack()
             onSeekTo: function(ms) { backend.seekTo(Math.round(ms)) }
-            onVolumeChangedByUser: function(v) {
-                if (v > 0.01) win.lastAudibleVolume = v
-                backend.setVolumeLevel(v)
-            }
+            onVolumeChangedByUser: function(v) { backend.setVolumeLevel(v) }
             onToggleShuffle: backend.toggleShuffle()
             onCycleRepeat: backend.cycleRepeat()
             onToggleFavorite: win.star(win.currentTrack)
@@ -1349,6 +1352,7 @@ ApplicationWindow {
             onPreviousTrack: backend.previousTrack()
             onNextTrack: backend.nextTrack()
             onSeekTo: function(ms) { backend.seekTo(Math.round(ms)) }
+            onToggleMute: backend.toggleMute()
             onVolumeChangedByUser: function(v) { backend.setVolumeLevel(v) }
             onToggleFavorite: win.star(win.currentTrack)
             onToggleShuffle: backend.toggleShuffle()

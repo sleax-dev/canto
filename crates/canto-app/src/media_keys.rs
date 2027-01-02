@@ -11,6 +11,7 @@ pub enum OsMediaAction {
     Next,
     Previous,
     Stop,
+    Volume(f64),
 }
 
 #[cfg(windows)]
@@ -47,6 +48,7 @@ impl OsMediaBridge {
                     MediaControlEvent::Next => Some(OsMediaAction::Next),
                     MediaControlEvent::Previous => Some(OsMediaAction::Previous),
                     MediaControlEvent::Stop => Some(OsMediaAction::Stop),
+                    MediaControlEvent::SetVolume(level) => Some(OsMediaAction::Volume(level)),
                     _ => None,
                 };
                 if let Some(a) = act {
@@ -72,6 +74,14 @@ impl OsMediaBridge {
                 cover_url: if cover_url.is_empty() { None } else { Some(cover_url) },
                 duration: if duration_ms > 0 { Some(Duration::from_millis(duration_ms)) } else { None },
             });
+        }
+    }
+
+    /// Windows has its own mixer for this
+    pub fn update_volume(&mut self, _level: f64) {
+        #[cfg(target_os = "linux")]
+        if let Some(c) = self.controls.as_mut() {
+            let _ = c.set_volume(_level);
         }
     }
 

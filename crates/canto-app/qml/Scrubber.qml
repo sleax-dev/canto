@@ -20,6 +20,8 @@ Item {
     implicitHeight: 16
     Accessible.role: Accessible.Slider
     Accessible.name: label
+    Accessible.onIncreaseAction: moved(Math.min(1, value + 0.05))
+    Accessible.onDecreaseAction: moved(Math.max(0, value - 0.05))
 
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter

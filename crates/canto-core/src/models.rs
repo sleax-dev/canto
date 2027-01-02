@@ -507,10 +507,23 @@ impl Default for AppSettings {
     }
 }
 
+/// Ears hear ratios, not amounts: halfway along the line should sound half as loud, and its
+/// beginning should be a whisper. The cube is what PulseAudio, PipeWire and KDE use too.
+pub fn gain_of(level: f64) -> f64 {
+    level.clamp(0.0, 1.0).powi(3)
+}
+
+pub fn level_of(gain: f64) -> f64 {
+    (gain.clamp(0.0, 1.0).cbrt() * 100.0).round() / 100.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlayerPrefs {
+    /// Amplitude, as in the first versions, so an update changes nobody's loudness
     pub volume: f64,
+    /// Level of the volume line before the sound was switched off
+    pub unmute_to: f64,
     pub shuffle: bool,
     pub autoplay: bool,
     pub repeat: i32,
@@ -519,7 +532,7 @@ pub struct PlayerPrefs {
 
 impl Default for PlayerPrefs {
     fn default() -> Self {
-        Self { volume: 0.85, shuffle: false, autoplay: true, repeat: 0, reduced_motion: false }
+        Self { volume: 0.6, unmute_to: 0.85, shuffle: false, autoplay: true, repeat: 0, reduced_motion: false }
     }
 }
 
@@ -585,6 +598,18 @@ mod tests {
 
         let recent = defaults.iter().find(|s| s.id == "smart_recent_years").unwrap();
         assert_eq!(recent.evaluate(&tracks).len(), 2);
+    }
+
+    #[test]
+    fn volume_line_follows_the_ear() {
+        let db = |level: f64| 20.0 * gain_of(level).log10();
+        assert_eq!((gain_of(0.0), gain_of(1.0)), (0.0, 1.0));
+        assert!((db(0.5) + 18.06).abs() < 0.1);
+        assert!(db(0.05) < -70.0, "the beginning of the line can hardly be heard");
+        for percent in 0..=100 {
+            let level = f64::from(percent) / 100.0;
+            assert_eq!(level_of(gain_of(level)), level, "saving and loading keeps the level");
+        }
     }
 
     #[test]
