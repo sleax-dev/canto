@@ -28,6 +28,9 @@ Item {
     readonly property color soft: Qt.rgba(1, 1, 1, 0.14)
     readonly property var ownPal: currentTrack.palette || ["#3A3A40", "#26262B", "#55555E", "#17171A"]
     readonly property real grey: Theme.greyness(ownPal)
+    // Follows the covers, which fade into each other: at once it would leave a grey moment between two songs
+    property real toned: grey
+    Behavior on toned { NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
     readonly property var pal: {
         if (grey <= 0) return ownPal
         var tones = [[0, 0.68, 0.50], [0.90, 0.62, 0.30], [0.05, 0.62, 0.74], [0.95, 0.55, 0.12]]
@@ -101,7 +104,7 @@ Item {
         source: artStack
         blurEnabled: true; blur: 1.0; blurMax: 64
         saturation: 0.3
-        colorization: overlay.grey * 0.72
+        colorization: overlay.toned * 0.72
         colorizationColor: Theme.tone
         autoPaddingEnabled: false
     }
@@ -146,22 +149,44 @@ Item {
         height: overlay.upright ? player.mix(Math.min(player.titleTop + 60, width * 1.5), player.banner) : parent.height
         width: overlay.sideVisible && !overlay.upright ? parent.width * 0.60 : parent.width
         Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
-        Image {
-            id: bigImage
+        // The next song's picture loads behind and then fades in over this one
+        readonly property string wanted: overlay.look === "immersive" && overlay.visible ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
+        property bool second: false // which of the two is in front
+        function arrived(which) {
+            overlay.largeReady = true
+            if (which === second || !wanted) return
+            second = which
+            fadeLarge.target = which ? largeB : largeA
+            fadeLarge.restart()
+        }
+        onWantedChanged: {
+            fadeLarge.complete()
+            if (!wanted) { largeA.source = largeB.source = ""; return }
+            var back = second ? largeA : largeB
+            back.opacity = 0
+            back.source = wanted
+            if (back.status === Image.Ready) arrived(!second)
+        }
+        NumberAnimation {
+            id: fadeLarge
+            property: "opacity"; from: 0; to: 1
+            duration: overlay.reducedMotion ? 1 : 650
+            easing.type: Easing.InOutQuad
+            onFinished: { var old = bigArt.second ? largeA : largeB; old.opacity = 0; old.source = "" }
+        }
+        Item {
             anchors.fill: parent
-            onStatusChanged: if (status === Image.Ready || status === Image.Error) overlay.largeReady = true
-            source: overlay.look === "immersive" && overlay.visible ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            retainWhileLoading: true
             layer.enabled: true
             layer.effect: ShaderEffect {
                 property real u_right: overlay.sideVisible && !overlay.upright ? 0.50 : 1.0
                 property real u_bottom: 0.38
                 fragmentShader: "qrc:/canto/shaders/melt.frag.qsb"
             }
+            LargeCover { id: largeA; z: bigArt.second ? 0 : 1; onStatusChanged: if (status === Image.Ready || status === Image.Error) bigArt.arrived(false) }
+            LargeCover { id: largeB; z: bigArt.second ? 1 : 0; onStatusChanged: if (status === Image.Ready || status === Image.Error) bigArt.arrived(true) }
         }
     }
+    component LargeCover: Image { anchors.fill: parent; opacity: 0; fillMode: Image.PreserveAspectCrop; asynchronous: true }
     MouseArea { anchors.fill: parent } // keeps clicks off the page behind
     // Only the top strip moves the window: a near miss on a slider must not
     MouseArea { anchors { left: parent.left; right: parent.right; top: parent.top } height: 56; onPressed: overlay.windowDragRequested() }
