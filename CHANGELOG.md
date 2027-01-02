@@ -6,6 +6,7 @@
 
 - Made for upright screens too: the full player is one column there. Lyrics or the queue take the middle, the cover moves above them and the controls stay below, all larger and in line
 - The volume follows the ear: the beginning of the line is a whisper, its middle sounds half as loud. Your loudness stays what it was; the line only stands elsewhere
+- Black and white covers no longer leave the full player grey: the backdrop takes your highlight color, like a toned photograph
 - The level is shown in numbers while it changes, the speaker shows how loud it is, and in narrow windows the line comes out under the pointer
 - Volume by keys (Ctrl+Up, Ctrl+Down, M for silence), by wheel or touchpad over the speaker, and from the media controls of the Linux desktop
 - The lyrics and queue panel makes room for itself in narrow windows instead of covering the page and the player
@@ -15,6 +16,7 @@
 
 - Switching the sound back on returns to your level instead of a loud 85 %
 - A speaker that looked silent could still play very quietly
+- On Linux with AMD and Intel graphics the full player had a flat backdrop, no melting cover and no soft shadows
 
 ## 0.2.1
 

@@ -26,7 +26,26 @@ Item {
     // becomes small above them and the controls stay below
     readonly property bool upright: height > width * 1.25
     readonly property color soft: Qt.rgba(1, 1, 1, 0.14)
-    readonly property var pal: currentTrack.palette || ["#3A3A40", "#26262B", "#55555E", "#17171A"]
+    readonly property var ownPal: currentTrack.palette || ["#3A3A40", "#26262B", "#55555E", "#17171A"]
+    // Black and white covers would leave the whole window grey: as with a toned photograph, the
+    // highlight color lends them its hue. 0 for a colorful cover, 1 for one without any color.
+    readonly property real grey: {
+        var most = 0
+        for (var i = 0; i < ownPal.length; i++) {
+            var c = Qt.darker(ownPal[i], 1.0)
+            most = Math.max(most, Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b))
+        }
+        return Math.max(0, Math.min(1, 1 - (most - 0.05) / 0.10))
+    }
+    readonly property real hue: Theme.accent.hsvSaturation > 0.2 ? (Theme.accent.hsvHue + 0.98) % 1 : 0.97
+    readonly property var pal: {
+        if (grey <= 0) return ownPal
+        var tones = [[0, 0.68, 0.50], [0.90, 0.62, 0.30], [0.05, 0.62, 0.74], [0.95, 0.55, 0.12]]
+        return tones.map(function(t, i) {
+            var c = Qt.darker(ownPal[i] || "#26262B", 1.0), k = grey, n = Qt.hsva((hue + t[0]) % 1, t[1], t[2], 1)
+            return Qt.rgba(c.r + (n.r - c.r) * k, c.g + (n.g - c.g) * k, c.b + (n.b - c.b) * k, 1)
+        })
+    }
 
     signal closeRequested()
     signal miniPlayerRequested()
@@ -88,6 +107,8 @@ Item {
         source: artStack
         blurEnabled: true; blur: 1.0; blurMax: 64
         saturation: 0.3
+        colorization: overlay.grey * 0.72
+        colorizationColor: Qt.hsva(overlay.hue, 0.66, 0.92, 1)
         autoPaddingEnabled: false
     }
     ShaderEffectSource { id: artTexture; visible: false; live: overlay.visible; sourceItem: blurredArt; hideSource: true }

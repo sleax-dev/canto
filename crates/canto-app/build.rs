@@ -52,7 +52,9 @@ fn compile_shaders() {
         let dst = shader_out_dir.join(format!("{name}.qsb"));
         println!("cargo:rerun-if-changed={}", src.display());
 
-        let args = ["--glsl", "100es,300es,330,440", "--hlsl", "50", "-o"].map(std::ffi::OsStr::new);
+        // The versions of Qt's own vertex shader. From 330 on inputs carry a place, which Mesa (AMD, Intel)
+        // refuses to link with a vertex shader that gives none; NVIDIA does not mind
+        let args = ["--glsl", "100 es,120,150", "--hlsl", "50", "-o"].map(std::ffi::OsStr::new);
         run("qsb", &[&args[..], &[dst.as_os_str(), src.as_os_str()]].concat());
         date_like(&dst, &src);
     }
