@@ -145,7 +145,8 @@ Item {
         id: bigArt
         visible: opacity > 0.01
         opacity: overlay.immersive && overlay.open ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.InOutQuad } }
+        // Quick: the small cover is gone already, and a long fade would leave its place empty
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
         height: overlay.upright ? player.mix(Math.min(player.titleTop + 60, width * 1.5), player.banner) : parent.height
         width: overlay.sideVisible && !overlay.upright ? parent.width * 0.60 : parent.width
         Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
