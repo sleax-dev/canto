@@ -70,7 +70,11 @@ Item {
     signal lookPicked(string look)
     property string queueTitle: ""
     property bool audible: true // the words wait for the sound
-    readonly property bool immersive: look === "immersive" && !!currentTrack.artworkUrl && GraphicsInfo.api !== GraphicsInfo.Software
+    // Chosen while the player is open, this look waits for its large picture; the cover stays until then
+    property bool largeReady: true
+    onLookChanged: largeReady = !open || look !== "immersive"
+    onOpenChanged: if (!open) largeReady = true
+    readonly property bool immersive: look === "immersive" && largeReady && !!currentTrack.artworkUrl && GraphicsInfo.api !== GraphicsInfo.Software
 
     visible: opacity > 0.01
     opacity: open ? 1.0 : 0.0
@@ -155,7 +159,8 @@ Item {
         Image {
             id: bigImage
             anchors.fill: parent
-            source: overlay.immersive && overlay.visible ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
+            onStatusChanged: if (status === Image.Ready || status === Image.Error) overlay.largeReady = true
+            source: overlay.look === "immersive" && overlay.visible ? String(overlay.currentTrack.artworkUrl).replace("/600x600bb.", "/1400x1400bb.") : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             retainWhileLoading: true
