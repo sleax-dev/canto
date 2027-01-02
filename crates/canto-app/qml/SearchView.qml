@@ -1,10 +1,19 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Search results. Without a query the category page (EditorialView) is shown instead.
+// Search shown. Without a query the category page (EditorialView) is shown instead.
 SmoothFlickable {
     id: searchView
     property var results: ({ query: "", tracks: [], albums: [], playlists: [] })
+    // What is on the page. The last results stay for a moment while new ones are on their way: an answer
+    // that comes at once would otherwise flash the placeholder for a few frames
+    property var shown: results
+    onResultsChanged: {
+        if (results.searching && !(results.tracks || []).length && shown.top && shown.top.length) { patience.restart(); return }
+        patience.stop()
+        shown = results
+    }
+    Timer { id: patience; interval: 450; onTriggered: searchView.shown = searchView.results }
     property string currentTrackId: ""
     property bool isPlaying: false
     signal playTrackList(var list, int startIndex, bool shuffle)
@@ -16,16 +25,16 @@ SmoothFlickable {
     signal openAlbumMenu(var album, real gx, real gy)
     signal openPlaylistMenu(var playlist, real gx, real gy)
 
-    readonly property var tracks: results.tracks || []
-    readonly property var albums: results.albums || []
-    readonly property var playlists: results.playlists || []
-    readonly property var artists: results.artists || []
+    readonly property var tracks: shown.tracks || []
+    readonly property var albums: shown.albums || []
+    readonly property var playlists: shown.playlists || []
+    readonly property var artists: shown.artists || []
     readonly property bool empty: !artists.length && !tracks.length && !albums.length && !playlists.length
-    readonly property var hits: results.top || []
-    readonly property bool more: results.top !== undefined // Apple has answered
+    readonly property var hits: shown.top || []
+    readonly property bool more: shown.top !== undefined // Apple has answered
     signal seeAll(string key, string title)
     signal openStation(var station)
-    function all(kind, title) { seeAll("search/" + kind + "/" + results.query, qsTr("%1: “%2”").arg(title).arg(results.query)) }
+    function all(kind, title) { seeAll("search/" + kind + "/" + shown.query, qsTr("%1: “%2”").arg(title).arg(shown.query)) }
     readonly property real tile: Theme.tileWidth(width, width > 1150 ? 6 : 5, 20, 140, 210)
     readonly property bool stacked: width < 760
     contentHeight: col.y + col.implicitHeight + 72
@@ -37,15 +46,15 @@ SmoothFlickable {
 
         Text {
             Layout.fillWidth: true
-            text: searchView.results.searching ? qsTr("Searching…")
-                : searchView.empty ? qsTr("No results for “%1”").arg(searchView.results.query)
-                : "“" + searchView.results.query + "”"
+            text: searchView.shown.searching ? qsTr("Searching…")
+                : searchView.empty ? qsTr("No results for “%1”").arg(searchView.shown.query)
+                : "“" + searchView.shown.query + "”"
             font.family: Theme.fontDisplay; font.pixelSize: searchView.empty ? 22 : 32; font.weight: Font.Bold; font.letterSpacing: -0.6
             color: Theme.textPrimary
             elide: Text.ElideRight
         }
 
-        PageSkeleton { visible: !!searchView.results.searching && searchView.empty; Layout.fillWidth: true; kind: "search"; tile: searchView.tile }
+        PageSkeleton { visible: !!searchView.shown.searching && searchView.empty; Layout.fillWidth: true; kind: "search"; tile: searchView.tile }
 
         // Apple's own mix: the artist, the songs and the albums that fit best
         ColumnLayout {

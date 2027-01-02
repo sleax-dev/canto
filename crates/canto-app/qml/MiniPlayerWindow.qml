@@ -24,7 +24,9 @@ Window {
     property int repeatMode: 0
     property bool record: false // as in the full player
     property bool reducedMotion: false
-    readonly property color base: currentTrack.palette && currentTrack.palette.length ? Qt.darker(currentTrack.palette[0], 1.5) : "#2A2A2E"
+    readonly property real grey: Theme.greyness(currentTrack.palette)
+    readonly property color own: currentTrack.palette && currentTrack.palette.length ? Qt.darker(currentTrack.palette[0], 1.5) : "#2A2A2E"
+    readonly property color base: grey > 0 ? Qt.tint(own, Theme.alpha(Qt.hsva(Theme.toneHue, 0.72, 0.34, 1), grey)) : own
 
     signal togglePlayPause()
     signal previousTrack()
@@ -45,7 +47,7 @@ Window {
         Image { id: cover; anchors.fill: parent; source: miniWin.currentTrack.artworkUrl || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
         SfIcon { anchors.centerIn: parent; visible: cover.status !== Image.Ready; width: 64; height: 64; name: "music"; color: Qt.rgba(1, 1, 1, 0.3) }
 
-        MultiEffect { anchors.fill: parent; visible: miniWin.record && cover.status === Image.Ready; source: cover; autoPaddingEnabled: false; blurEnabled: true; blur: 1.0; blurMax: 64; brightness: -0.12 }
+        MultiEffect { anchors.fill: parent; visible: miniWin.record && cover.status === Image.Ready; source: cover; autoPaddingEnabled: false; blurEnabled: true; blur: 1.0; blurMax: 64; brightness: -0.12; colorization: miniWin.grey * 0.72; colorizationColor: Theme.tone }
         Vinyl {
             visible: miniWin.record
             width: Math.round(miniWin.height * 0.50)
@@ -62,6 +64,7 @@ Window {
             source: cover
             autoPaddingEnabled: false
             blurEnabled: true; blur: 1.0; blurMax: 48
+            colorization: miniWin.grey * 0.72; colorizationColor: Theme.tone
             maskEnabled: true; maskSource: lower; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0
         }
         Rectangle {

@@ -92,6 +92,19 @@ QtObject {
     // The song's color only where the song is the background: in the full player
     readonly property color surfaceTint: playerOpen ? menuTint(songPalette) : page ? alpha(pageSide, surfaceAlpha) : menuTint([])
 
+    // How colorless a cover is: 0 for a colorful one, 1 for black and white. Such a cover would leave
+    // the player grey; like a toned photograph it takes the hue of the highlight color instead.
+    function greyness(pal) {
+        var most = 0
+        for (var i = 0; i < (pal || []).length; i++) {
+            var c = Qt.darker(pal[i], 1.0)
+            most = Math.max(most, Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b))
+        }
+        return pal && pal.length ? Math.max(0, Math.min(1, 1 - (most - 0.05) / 0.10)) : 0
+    }
+    readonly property real toneHue: accent.hsvSaturation > 0.2 ? (accent.hsvHue + 0.98) % 1 : 0.97
+    readonly property color tone: Qt.hsva(toneHue, 0.66, 0.92, 1)
+
     // The app's own surface with a hint of the playing song's color
     function menuTint(pal) {
         var base = Qt.color(dark ? "#232326" : "#F7F7F9"), c = Qt.color(pal && pal.length ? pal[0] : base)
