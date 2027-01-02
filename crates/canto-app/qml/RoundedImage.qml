@@ -21,12 +21,18 @@ Item {
     onWantedChanged: if (wanted > pixels) pixels = wanted
     Component.onCompleted: pixels = wanted
 
+    // A larger picture of the same cover takes the place of the smaller one when it is there, without
+    // a gap. Another cover (lists use their rows again) never shows the one before it.
+    property url shownFor: ""
+    readonly property bool ready: img.status === Image.Ready || (img.status === Image.Loading && String(shownFor) === String(source))
+
     readonly property bool useShader: GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Unknown
 
     Image {
         id: img
         anchors.fill: parent
-        visible: !rImg.useShader
+        visible: !rImg.useShader && rImg.ready
+        retainWhileLoading: true
         source: rImg.address
         sourceSize: rImg.pixels ? Qt.size(rImg.pixels, rImg.pixels) : undefined
         fillMode: Image.PreserveAspectCrop
@@ -34,7 +40,10 @@ Item {
         smooth: true
         // A connection that broke must not leave a hole in the page
         property int tries: 0
-        onStatusChanged: if (status === Image.Error && tries < 3 && /^https/.test(source)) again.start()
+        onStatusChanged: {
+            if (status === Image.Ready) rImg.shownFor = rImg.source
+            else if (status === Image.Error && tries < 3 && /^https/.test(source)) again.start()
+        }
     }
     Timer {
         id: again
@@ -49,7 +58,7 @@ Item {
     // Reads the texture of the picture itself: a copy for every cover doubled the memory of the graphics card
     ShaderEffect {
         anchors.fill: parent
-        visible: rImg.useShader && img.status === Image.Ready
+        visible: rImg.useShader && rImg.ready
         supportsAtlasTextures: true
         property Image source: img
         property real u_radiusTop: rImg.radiusTop

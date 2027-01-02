@@ -16,6 +16,7 @@
 
 - Switching the sound back on returns to your level instead of a loud 85 %
 - A speaker that looked silent could still play very quietly
+- Covers no longer turn into plain color for a moment while their size changes, on the wall of albums and elsewhere
 - On Linux with AMD and Intel graphics the full player had a flat backdrop, no melting cover and no soft shadows
 
 ## 0.2.1

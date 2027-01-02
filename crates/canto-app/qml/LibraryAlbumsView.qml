@@ -182,6 +182,12 @@ Item {
                 sourceSize: Qt.size(px, px)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                // While the size is dragged the smaller picture stays until the larger one is there. A tile
+                // that is used again for another album shows its color meanwhile, not the cover before it
+                retainWhileLoading: true
+                property string shownFor: ""
+                visible: status === Image.Ready || shownFor === cell.album.id
+                onStatusChanged: if (status === Image.Ready) shownFor = cell.album.id
                 scale: cell.hovered && !Theme.reducedMotion ? 1.05 : 1
                 Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             }
