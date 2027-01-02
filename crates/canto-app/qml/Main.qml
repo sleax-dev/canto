@@ -852,8 +852,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.left: sidebar.right
             anchors.right: parent.right
-            // The page makes room for the panel when the window is wide enough, otherwise it slides over
-            anchors.rightMargin: win.sidePanel && win.width >= 1100 ? sidePanelItem.width : 0
+            anchors.rightMargin: win.sidePanel ? sidePanelItem.width : 0
             clip: true
 
             Rectangle {
@@ -1196,8 +1195,10 @@ ApplicationWindow {
             canGoBack: win.canGoBack
             playlists: win.allPlaylists
             folders: win.folders
-            compact: !!win.appSettings.sidebarCompact
-            onCompactToggled: settingsDialog.set("sidebarCompact", !win.appSettings.sidebarCompact)
+            // In a narrow window an open panel takes the names' place, so nothing lies over the page
+            readonly property bool squeezed: !win.appSettings.sidebarCompact && !!win.sidePanel && win.width < 1100
+            compact: !!win.appSettings.sidebarCompact || squeezed
+            onCompactToggled: if (squeezed) win.sidePanel = ""; else settingsDialog.set("sidebarCompact", !win.appSettings.sidebarCompact)
             onSongDropped: function(id, song) { win.dropOnList(id, song) }
             onCreateFolderRequested: function(name) { backend.createFolder(name) }
             onFolderMenuRequested: function(f, gx, gy) { win.openFolderMenu(f, gx, gy) }
@@ -1293,8 +1294,6 @@ ApplicationWindow {
             onSongMenuRequested: function(gx, gy) { win.openTrackContextMenu(win.currentTrack, gx, gy) }
             onSongDropped: function(song) { backend.addToQueue(song.id) }
             bottomRadius: win.windowCornerRadius
-            // Nothing lies behind it while docked, so there is nothing to blur
-            backdropSource: contentHost.anchors.rightMargin > 0 ? null : appContent
             currentTrack: win.currentTrack
             lyricsData: win.lyricsData
             positionMs: backend.positionMs

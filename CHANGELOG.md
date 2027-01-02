@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**Better**
+
+- Made for upright screens too: in the full player the lyrics and the queue go below the cover instead of beside it
+- The lyrics and queue panel makes room for itself in narrow windows instead of covering the page and the player
+- Without a frame around the cover, the corner buttons no longer touch the shuffle button
+
 ## 0.2.1
 
 **Better**

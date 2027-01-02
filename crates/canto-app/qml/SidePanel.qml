@@ -1,9 +1,8 @@
 import QtQuick
 
-// Right-hand panel: lyrics or the queue, next to the page (over it in narrow windows)
+// Right-hand panel: lyrics or the queue, next to the page
 Item {
     id: panel
-    property Item backdropSource: null
     property string mode: "lyrics" // "lyrics" | "queue" | "song"
     property string queueTitle: ""
     property bool audible: true // the words wait for the sound
@@ -36,7 +35,6 @@ Item {
 
     BlurPanel {
         width: parent.width + panel.x * 0; height: parent.height
-        backdropSource: panel.backdropSource
         bottomRightRadius: panel.bottomRadius
     }
     Rectangle { anchors { top: parent.top; bottom: parent.bottom; left: parent.left } width: 1; color: Theme.hairline }

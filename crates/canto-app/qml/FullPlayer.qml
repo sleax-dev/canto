@@ -22,6 +22,8 @@ Item {
     property bool showLyrics: true
     property bool showQueue: false
     readonly property bool sideVisible: showLyrics || showQueue
+    // A screen turned on its side: the words go below the cover instead of beside it
+    readonly property bool upright: height > width * 1.25
     readonly property color soft: Qt.rgba(1, 1, 1, 0.14)
     readonly property var pal: currentTrack.palette || ["#3A3A40", "#26262B", "#55555E", "#17171A"]
 
@@ -124,8 +126,8 @@ Item {
         visible: opacity > 0.01
         opacity: overlay.immersive && overlay.open ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.InOutQuad } }
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: overlay.sideVisible ? parent.width * 0.60 : parent.width
+        height: leftPane.height
+        width: overlay.sideVisible && !overlay.upright ? parent.width * 0.60 : parent.width
         Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
         Image {
             id: bigImage
@@ -136,7 +138,7 @@ Item {
             retainWhileLoading: true
             layer.enabled: true
             layer.effect: ShaderEffect {
-                property real u_right: overlay.sideVisible ? 0.50 : 1.0
+                property real u_right: overlay.sideVisible && !overlay.upright ? 0.50 : 1.0
                 property real u_bottom: 0.38
                 fragmentShader: "qrc:/canto/shaders/melt.frag.qsb"
             }
@@ -190,16 +192,19 @@ Item {
     // ---- artwork and controls
     Item {
         id: leftPane
-        anchors { top: parent.top; bottom: parent.bottom }
-        width: overlay.sideVisible ? parent.width * 0.46 : parent.width
+        width: overlay.sideVisible && !overlay.upright ? parent.width * 0.46 : parent.width
+        height: !overlay.sideVisible || !overlay.upright ? parent.height : overlay.immersive ? parent.height * 0.5 : player.height + 110
         Behavior on width { enabled: !overlay.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: !overlay.reducedMotion && overlay.upright; NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
 
         Column {
             id: player
             // Cover size follows both window directions, so the controls never run off the bottom
-            readonly property real cover: Math.max(180, Math.min(leftPane.width * 0.66, overlay.height - 300, 460))
+            readonly property real cover: Math.max(180, overlay.upright ? Math.min(overlay.width * 0.66, overlay.height * (overlay.sideVisible ? 0.30 : 0.36), 640)
+                                                                     : Math.min(leftPane.width * 0.66, overlay.height - 300, 460))
             anchors.horizontalCenter: parent.horizontalCenter
-            y: overlay.immersive ? leftPane.height - height - 34 : (leftPane.height - height) / 2
+            // Without edges it rests at the bottom, above the corner buttons
+            y: overlay.immersive ? leftPane.height - height - (overlay.sideVisible && overlay.upright ? 20 : 62) : (leftPane.height - height) / 2
             width: cover
             spacing: 0
 
@@ -303,14 +308,17 @@ Item {
     // ---- lyrics / queue
     Item {
         id: sidePane
-        anchors { left: leftPane.right; right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: parent.width * 0.05 }
+        x: overlay.upright ? parent.width * 0.08 : leftPane.width
+        y: overlay.upright ? leftPane.height : 0
+        width: Math.max(0, parent.width * (overlay.upright ? 0.92 : 0.95) - x)
+        height: Math.max(0, parent.height - y)
         opacity: overlay.sideVisible ? 1 : 0
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: 240 } }
 
         LyricsView {
             // Clear of the corner buttons, so no line runs under them
-            anchors { fill: parent; topMargin: 58; bottomMargin: 58 }
+            anchors { fill: parent; topMargin: overlay.upright ? 10 : 58; bottomMargin: 58 }
             visible: overlay.showLyrics
             active: overlay.open && overlay.showLyrics
             lyrics: overlay.lyricsData
@@ -319,13 +327,13 @@ Item {
             hasTrack: !!overlay.currentTrack.title
             reducedMotion: overlay.reducedMotion
             timingValid: !overlay.previewing
-            fontPx: Math.round(Theme.lyricsScale * Math.max(24, Math.min(46, overlay.width * 0.030)))
+            fontPx: Math.round(Theme.lyricsScale * Math.max(24, Math.min(46, overlay.width * (overlay.upright ? 0.036 : 0.030))))
             sidePadding: 14
-            anchor: 0.22
+            anchor: overlay.upright ? 0.10 : 0.22
             onSeekTo: function(ms) { overlay.seekTo(ms) }
         }
         QueueList {
-            anchors { fill: parent; topMargin: 56; bottomMargin: 56 }
+            anchors { fill: parent; topMargin: overlay.upright ? 10 : 56; bottomMargin: 56 }
             visible: overlay.showQueue
             textColor: "#FFFFFF"
             current: overlay.currentTrack
